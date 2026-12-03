@@ -1,0 +1,14 @@
+{
+  "name": "robotic-haircut-simulator",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "devDependencies": {
+    "javascript-obfuscator": "^5.11.0",
+    "terser": "^5.51.4",
+    "wrangler": "^4.170.0"
+  }
+}

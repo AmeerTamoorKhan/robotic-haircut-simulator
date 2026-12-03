@@ -1,0 +1,9 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "robotic-haircut-simulator",
+  "compatibility_date": "2026-12-03",
+  // static site only: dist/ is produced by `npm run build` (minified + obfuscated)
+  "assets": {
+    "directory": "./dist"
+  }
+}

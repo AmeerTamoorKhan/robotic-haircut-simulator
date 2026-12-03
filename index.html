@@ -1,0 +1,1951 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shear: Robotic Haircut Simulator</title>
+<meta name="description" content="Robotic haircutting in the browser: a 5/6-DOF arm or ring gantry cuts simulated strand hair with a guarded clipper, under coverage planning, force control, latency compensation and speed-and-separation safety.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#121214">
+<style>
+/*
+VOICE: a quiet lab instrument; the cut is the subject, the UI recedes.
+IDEA: a photographer's lighting stage with a mannequin head on a stand.
+PICTURE: full-bleed WebGL viewport, dark seamless backdrop, warm key + cool rim light.
+COLOUR and TYPE: charcoal studio grey, ink white, one warm amber accent from the key light; Inter.
+LAYOUT: viewport fills the screen, a narrow glass control column on the right; stacks to a bottom sheet under 600px.
+*/
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap');
+:root{color-scheme:dark;--ink:#ece9e4;--dim:#9a958d;--acc:#e7a85a;--panel:rgba(18,18,20,.78);--line:rgba(255,255,255,.08)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#121214;color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;overflow:hidden}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#ui{position:fixed;top:12px;right:12px;bottom:12px;width:300px;background:var(--panel);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;overflow:hidden}
+#ui header{padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+#ui h1{font-size:17px;margin:0;font-weight:600;letter-spacing:-.01em}
+#ui header p{margin:2px 0 0;color:var(--dim);font-size:12.5px}
+#body{overflow-y:auto;padding:4px 16px 16px;flex:1}
+h2{font-size:13px;font-weight:600;margin:16px 0 8px;color:var(--ink)}
+.row{display:grid;grid-template-columns:88px minmax(0,1fr) 40px;align-items:center;gap:8px;margin:4px 0}
+.row label{color:var(--dim);font-size:13px}
+.row output{font-variant-numeric:tabular-nums;text-align:right;font-size:12.5px;color:var(--dim)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:28px;background:transparent;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:3px;background:#3a3936;border-radius:2px}
+input[type=range]::-moz-range-track{height:3px;background:#3a3936;border-radius:2px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:15px;height:15px;border-radius:50%;background:var(--ink);margin-top:-6px;border:0}
+input[type=range]::-moz-range-thumb{width:15px;height:15px;border-radius:50%;background:var(--ink);border:0}
+input:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.sw{display:flex;flex-wrap:wrap;gap:7px}
+.sw button{width:28px;height:28px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0}
+.sw button[aria-pressed=true]{border-color:var(--acc)}
+.sw-row{grid-template-columns:88px minmax(0,1fr)}.sw-row .sw{gap:6px}.sw-row .sw button{width:24px;height:24px}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.btns button,.tog{background:#26262a;color:var(--ink);border:1px solid var(--line);border-radius:8px;height:36px;font:inherit;font-size:13px;cursor:pointer}
+.btns button:hover,.tog:hover{background:#303035}
+.tog[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
+.help{color:var(--dim);font-size:12.5px;margin:14px 0 0}
+.help b{color:var(--ink);font-weight:500}
+.btns.top{margin-top:12px}.btns.one{grid-template-columns:1fr;margin-top:6px}.btns+.btns{margin-top:6px}
+.btns button.pri{background:var(--acc);color:#1a1208;border-color:var(--acc);font-weight:600}.btns button.pri:hover{background:#f0b673}
+.btns button:disabled{opacity:.4;cursor:default}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:0;margin:6px 0;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg.seg3{grid-template-columns:repeat(3,1fr)}.seg.seg4{grid-template-columns:repeat(4,1fr)}
+.seg button{background:#26262a;color:var(--dim);border:0;border-right:1px solid var(--line);height:34px;font:inherit;font-size:12.5px;cursor:pointer;padding:0 4px}
+.seg button:last-child{border-right:0}.seg button:hover{background:#303035}
+.seg button[aria-pressed=true]{background:#3a2c1c;color:var(--acc)}
+.busy{opacity:.5;pointer-events:none}
+.status{margin:10px 0 8px;font-size:12.5px;color:var(--dim);min-height:2.9em}.status.on{color:var(--ink)}.status.bad{color:#f08a76}
+#map{display:block;width:100%;height:auto;aspect-ratio:1;background:#17171a;border:1px solid var(--line);border-radius:10px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11.5px;color:var(--dim);margin:6px 0 4px}.legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px;vertical-align:0}
+.met{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 10px;margin:8px 0 0;font-size:12.5px}
+.met dt{color:var(--dim)}.met dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}.met dd.bad{color:#f08a76}.met dd.good{color:#7fd08f}
+.btns.top{margin-top:12px}
+#ring{position:fixed;display:none;pointer-events:none;border:1.5px solid rgba(255,255,255,.35);border-radius:50%;transform:translate(-50%,-50%);width:80px;height:80px;transition:border-color .15s}
+#ring.on{border-color:var(--acc);background:rgba(231,168,90,.06)}
+#stats{position:fixed;left:14px;bottom:12px;color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums;pointer-events:none}
+#msg{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);color:var(--dim);font-size:14px;pointer-events:none}
+#hide{position:absolute;top:12px;right:12px;background:none;border:0;color:var(--dim);font-size:13px;cursor:pointer;height:28px}
+#show{position:fixed;top:12px;right:12px;display:none;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;height:38px;padding:0 14px;font:inherit;cursor:pointer}
+body.min #ui{display:none}body.min #show{display:block}
+@media(max-width:600px){#ui{top:auto;left:8px;right:8px;bottom:8px;width:auto;height:46vh}#stats{bottom:auto;top:12px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="msg">Sculpting the client and combing hair…</div>
+<div id="stats"></div>
+<div id="ring"></div>
+<button id="show">Controls</button>
+<aside id="ui">
+<header><h1>Shear</h1><p>Robotic haircutting under physics and control</p><button id="hide">Hide</button></header>
+<div id="body">
+<div class="btns top"><button id="runB" class="pri">Start haircut</button><button id="resumeB" disabled>Resume</button></div>
+<div class="btns"><button id="resetB">New client</button><button id="flinchB">Flinch now</button></div>
+<p id="status" class="status">Ready</p>
+<canvas id="map" width="262" height="262" aria-label="Top view of the scalp: each dot is a simulated strand, coloured by length error"></canvas>
+<p class="legend"><i style="background:#5fbf74"></i>±2 mm <i style="background:#e7c35a"></i>long <i style="background:#56708f"></i>uncut <i style="background:#e0533d"></i>over-cut <i style="background:#3a3936"></i>manual</p>
+<dl id="met" class="met"></dl>
+
+<h2>Robot</h2>
+<div class="seg" data-k="robot" data-lock><button data-v="arm">Overhead arm</button><button data-v="ring">Ring gantry</button></div>
+<div class="seg" data-k="dof" data-lock><button data-v="5">5-DOF</button><button data-v="6">6-DOF</button></div>
+<dl id="joints" class="met mono"></dl>
+
+<h2>Haircut</h2>
+<div class="seg seg4" data-k="style" data-lock><button data-v="0">Buzz</button><button data-v="1">Crew</button><button data-v="2">Fade</button><button data-v="3">Undercut</button></div>
+<div class="seg seg3" data-k="pattern" data-lock><button data-v="0">Meridian</button><button data-v="1">Raster</button><button data-v="2">Contour</button></div>
+<div class="btns one" data-lock><button class="tog" id="roughT">Roughing pass first (+8 mm)</button></div>
+<div class="row"><label for="hcSpeed">Stroke speed</label><input type="range" id="hcSpeed" data-hc="speed" min="20" max="120" step="5"><output></output></div>
+<div class="row" data-lock><label for="hcOverlap">Overlap</label><input type="range" id="hcOverlap" data-hc="overlap" min="0.1" max="0.6" step="0.05"><output></output></div>
+
+<h2>Client and tracking</h2>
+<div class="row"><label for="hcMotion">Head sway</label><input type="range" id="hcMotion" data-hc="motion" min="0" max="12" step="0.5"><output></output></div>
+<div class="row"><label for="hcLat">Latency</label><input type="range" id="hcLat" data-hc="latency" min="0" max="250" step="10"><output></output></div>
+<div class="btns"><button class="tog" id="predT">Latency prediction</button><button class="tog" id="imuT">Head IMU (gyro)</button></div>
+<div class="btns"><button class="tog" id="innT">Retract on flinch</button><button class="tog" id="flT">Random flinches</button></div>
+
+<h2>Safety</h2>
+<div class="row"><label for="hcSlow">Slow-down</label><input type="range" id="hcSlow" data-hc="dSlow" min="20" max="80" step="5"><output></output></div>
+<div class="row" data-lock><label for="hcStop">Stop distance</label><input type="range" id="hcStop" data-hc="dStop" min="3" max="20" step="1"><output></output></div>
+<div class="row"><label for="hcFmax">Force limit</label><input type="range" id="hcFmax" data-hc="Fmax" min="3" max="15" step="0.5"><output></output></div>
+<div class="row"><label for="hcFd">Contact force</label><input type="range" id="hcFd" data-hc="Fd" min="0.5" max="4" step="0.1"><output></output></div>
+
+<h2>Hair</h2>
+<div class="sw" id="sw"></div>
+<div class="row"><label for="length">Start length</label><input type="range" id="length" min="0.5" max="2.4" step="0.1" value="1.1"><output></output></div>
+<div class="row"><label for="wave">Waves</label><input type="range" id="wave" min="0" max="1" step="0.01" value="0.2"><output></output></div>
+<div class="row"><label for="curl">Curl</label><input type="range" id="curl" min="0" max="1" step="0.01" value="0"><output></output></div>
+<div class="row"><label for="density">Strands</label><input type="range" id="density" min="4000" max="80000" step="2000" value="40000"><output></output></div>
+<div class="row"><label for="lightA">Key light</label><input type="range" id="lightA" min="-3.14" max="3.14" step="0.01" value="0.75"><output></output></div>
+<p class="help"><b>Drag</b> orbit · <b>Right / Shift-drag</b> move the client's head · <b>Ctrl-drag</b> turn it · <b>Scroll</b> zoom. A clipper with a motorised guard combs hair up and cuts it to the guard height; the robot follows the head through a delayed, noisy pose sensor.</p>
+</div>
+</aside>
+<script>
+{
+// ---------------------------------------------------------------- setup
+const cv = document.getElementById('c');
+const gl = cv.getContext('webgl2', {antialias: true, alpha: false});
+const msg = document.getElementById('msg');
+if (!gl) { msg.textContent = 'WebGL2 is required.'; throw new Error('no webgl2'); }
+
+const S = 24, NP = S + 1, RS = 44;         // sim segments, particles, render segments
+const HR = [0.66, 0.95, 0.84];             // head ellipsoid radii (1 unit ≈ 12 cm)
+const PIV = [0, -0.75, -0.1];              // neck pivot (head local)
+const GRAV = 80;                            // 9.8 m/s² in scene units
+
+const EX = 0.255, EY = 0.012, EZ = 0.628, EYE_R = 0.106, LID_R = EYE_R + 0.011;
+const EYES = [[-EX,EY,EZ],[EX,EY,EZ]];
+// lid opening (almond): upper / lower edge heights relative to the eye centre, dx from the eye centre (+ = outer corner)
+const lidUp = dx => 0.033 - 2.3*dx*dx + 0.085*dx, lidLo = dx => -0.034 + 2.5*dx*dx + 0.05*dx;
+const GLSL_EYE = `const float EX=${EX}, EY=${EY}, EZ=${EZ}, EYE_R=${EYE_R}, LID_R=${LID_R};
+float lidUp(float dx){ return 0.033-2.3*dx*dx+0.085*dx; } float lidLo(float dx){ return -0.034+2.5*dx*dx+0.05*dx; }`;
+const SKINS = [['Fair',[0.56,0.38,0.30],'#f1d3c2'],['Light',[0.46,0.29,0.20],'#e2b89c'],['Medium',[0.33,0.19,0.115],'#c28f6c'],
+  ['Tan',[0.22,0.12,0.068],'#9a6a48'],['Deep',[0.09,0.05,0.032],'#5c3b28']];
+const IRIS = [['Brown',[0.10,0.045,0.018],'#4a2a14'],['Hazel',[0.20,0.12,0.035],'#7a5a2a'],['Green',[0.07,0.15,0.06],'#4f7a45'],
+  ['Blue',[0.09,0.17,0.32],'#4f78a8'],['Grey',[0.17,0.19,0.21],'#8a929a']];
+const COLORS = [
+  ['Black',[0.010,0.008,0.007],'#151110'],['Dark brown',[0.040,0.022,0.013],'#3b2418'],
+  ['Chestnut',[0.11,0.050,0.022],'#6b3a1f'],['Auburn',[0.21,0.060,0.025],'#8e3a1c'],
+  ['Sand',[0.12,0.078,0.046],'#8c6a4c'],['Dark blonde',[0.28,0.18,0.085],'#9c7a4c'],['Golden',[0.52,0.36,0.16],'#c9a160'],
+  ['Platinum',[0.72,0.65,0.52],'#e2d6bf'],['Silver',[0.46,0.46,0.48],'#b8b8bc'],
+];
+const P = {grab:false, eyes:true, skin:1, eye:3, length:1.1, wave:0.2, curl:0, frizz:0.1, clump:0.55, density:40000, stiff:0.25, damp:0.35, fric:0.2, vol:0.3, grav:1, wind:0, lightA:0.75, color:4, idle:false};
+const mob = matchMedia('(max-width:600px), (pointer:coarse)').matches;
+if (mob) { P.density = 16000; document.getElementById('density').value = 16000; }
+
+// ---------------------------------------------------------------- math
+const clamp = (x,a,b) => Math.min(b, Math.max(a, x));
+let seed = 12345; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+function mat3(yaw, pitch, roll) {
+  const cy=Math.cos(yaw), sy=Math.sin(yaw), cp=Math.cos(pitch), sp=Math.sin(pitch), cr=Math.cos(roll), sr=Math.sin(roll);
+  const Ry=[cy,0,sy, 0,1,0, -sy,0,cy], Rx=[1,0,0, 0,cp,-sp, 0,sp,cp], Rz=[cr,-sr,0, sr,cr,0, 0,0,1];
+  return mul3(mul3(Ry,Rx),Rz);
+}
+function mul3(a,b){const r=new Array(9);for(let i=0;i<3;i++)for(let j=0;j<3;j++)r[i*3+j]=a[i*3]*b[j]+a[i*3+1]*b[3+j]+a[i*3+2]*b[6+j];return r;}
+const colMajor = R => [R[0],R[3],R[6],R[1],R[4],R[7],R[2],R[5],R[8]];
+function persp(f,a,n,fa){const t=1/Math.tan(f/2);return [t/a,0,0,0, 0,t,0,0, 0,0,(fa+n)/(n-fa),-1, 0,0,2*fa*n/(n-fa),0];}
+function lookAt(e,c,u){let z=[e[0]-c[0],e[1]-c[1],e[2]-c[2]];let l=Math.hypot(...z);z=z.map(v=>v/l);
+  let x=[u[1]*z[2]-u[2]*z[1],u[2]*z[0]-u[0]*z[2],u[0]*z[1]-u[1]*z[0]];l=Math.hypot(...x);x=x.map(v=>v/l);
+  const y=[z[1]*x[2]-z[2]*x[1],z[2]*x[0]-z[0]*x[2],z[0]*x[1]-z[1]*x[0]];
+  return [x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0, -(x[0]*e[0]+x[1]*e[1]+x[2]*e[2]),-(y[0]*e[0]+y[1]*e[1]+y[2]*e[2]),-(z[0]*e[0]+z[1]*e[1]+z[2]*e[2]),1];}
+function mul4(a,b){const r=new Array(16);for(let i=0;i<4;i++)for(let j=0;j<4;j++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+j]*b[i*4+k];r[i*4+j]=s;}return r;}
+
+// ---------------------------------------------------------------- head pose
+const head = {
+  pos:[0,0,0], vel:[0,0,0], tgt:[0,0,0],
+  ang:[0,0,0], avel:[0,0,0], atgt:[0,0,0],
+  R:mat3(0,0,0), T:[0,0,0], anims:[], whip:0
+};
+function updateHeadXf() {
+  const R = head.R = mat3(head.ang[0], head.ang[1], head.ang[2]);
+  head.T = [0,1,2].map(i => head.pos[i] + PIV[i] - (R[i*3]*PIV[0] + R[i*3+1]*PIV[1] + R[i*3+2]*PIV[2]));
+}
+
+// ---------------------------------------------------------------- sculpted head (signed distance field)
+const sstep = (a,b,x) => { const t = clamp((x-a)/(b-a),0,1); return t*t*(3-2*t); };
+function sdE(x,y,z,cx,cy,cz,rx,ry,rz){const px=(x-cx)/rx,py=(y-cy)/ry,pz=(z-cz)/rz,k0=Math.sqrt(px*px+py*py+pz*pz),
+  k1=Math.sqrt((px*px)/(rx*rx)+(py*py)/(ry*ry)+(pz*pz)/(rz*rz));return k1>1e-9?k0*(k0-1)/k1:-Math.min(rx,ry,rz);}
+function smin(a,b,k){const h=Math.max(k-Math.abs(a-b),0)/k;return Math.min(a,b)-h*h*k*0.25;}
+const smax=(a,b,k)=>-smin(-a,-b,k);
+function sdCone(x,y,z,ax,ay,az,bx,by,bz,ra,rb){const px=x-ax,py=y-ay,pz=z-az,dx=bx-ax,dy=by-ay,dz=bz-az;
+  const t=clamp((px*dx+py*dy+pz*dz)/(dx*dx+dy*dy+dz*dz),0,1);return Math.hypot(px-dx*t,py-dy*t,pz-dz*t)-(ra+(rb-ra)*t);}
+function headSDF(x0,y,z){
+  const ox=x0, x=x0*(1+0.14*sstep(-0.15,-0.7,y)*sstep(-0.35,0.35,z)), X=Math.abs(x);   // taper the lower face (oval, not square)
+  let d=sdE(x,y,z, 0,0.12,-0.06, 0.66,0.80,0.86);                         // cranium
+  d=smin(d,sdE(x,y,z, 0,-0.3,0.17, 0.44,0.47,0.58),0.2);                  // face mass
+  d=smin(d,sdCone(X,y,z, 0.33,-0.5,-0.08, 0.1,-0.77,0.45, 0.07,0.065),0.16); // mandible: smooth taper from jaw angle to chin, no corner
+  d=smin(d,sdE(x,y,z, 0,-0.56,0.36, 0.31,0.25,0.4),0.14);                  // lower face: fills mouth-to-jaw smoothly
+  d=smin(d,sdE(x,y,z, 0,-0.76,0.55, 0.18,0.095,0.13),0.1);                // chin: broad, soft, shortened
+  d=smin(d,sdE(X,y,z, 0.36,-0.06,0.47, 0.17,0.11,0.2),0.15);              // cheekbones
+  d=smin(d,sdE(x,y,z, 0,-0.42,0.55, 0.25,0.2,0.21),0.16);                 // maxilla
+  d=smin(d,sdE(x,y,z, 0,0.225,0.6, 0.44,0.1,0.19),0.12);                  // brow ridge
+  d=smax(d,-sdE(X,y,z, 0.25,0.075,0.81, 0.15,0.065,0.085),0.06);          // soft orbit under the brow
+  d=smax(d,-sdE(X,y,z, EX,EY-0.005,0.745, 0.135,0.06,0.07),0.05);         // eye recess
+  { // eyelids: skin shell around the eyeball, opened along an almond-shaped edge
+    const dx=X-EX, ey=y-EY, sh=Math.hypot(dx,ey,z-EZ)-LID_R;
+    d=smin(d,smax(sh,lidUp(dx)-ey,0.007),0.03);
+    d=smin(d,smax(sh,ey-lidLo(dx),0.007),0.03);
+  }
+  d=smin(d,sdCone(x,y,z, 0,0.11,0.725, 0,-0.235,0.895, 0.038,0.058),0.08);  // nose bridge
+  d=smin(d,sdE(x,y,z, 0,-0.248,0.882, 0.058,0.055,0.06),0.045);           // tip
+  d=smin(d,sdE(X,y,z, 0.066,-0.282,0.815, 0.046,0.04,0.05),0.04);         // alae
+  d=smax(d,-sdE(X,y,z, 0.034,-0.307,0.846, 0.02,0.011,0.026),0.012);      // nostrils
+  d=smax(d,-sdE(x,y,z, 0,-0.405,0.825, 0.024,0.05,0.022),0.014);          // philtrum
+  { // lips: cupid's bow, central tubercle, fuller lower lip, closed mouth line with soft corners
+    const yb=y-0.012*Math.exp(-(((X-0.045)/0.03)**2));
+    d=smin(d,sdE(X,yb,z, 0.055,-0.475,0.772, 0.105,0.038,0.058),0.035);
+    d=smin(d,sdE(x,y,z, 0,-0.49,0.79, 0.04,0.026,0.04),0.03);
+    d=smin(d,sdE(x,y,z, 0,-0.565,0.765, 0.125,0.044,0.058),0.035);
+    const ym=y+0.522-0.01*(X/0.14)**2;
+    d=smax(d,-sdE(x,ym,z, 0,0,0.83, 0.15,0.007,0.07),0.012);
+    d=smax(d,-sdE(X,y,z, 0.15,-0.522,0.705, 0.016,0.014,0.03),0.016);      // mouth corners
+    d=smax(d,-sdE(x,y,z, 0,-0.645,0.76, 0.11,0.026,0.04),0.04);           // mentolabial fold
+  }
+  const OX=Math.abs(ox); d=smin(d,sdE(OX,y,z, 0.645,-0.08,-0.08, 0.065,0.24,0.15),0.07);          // ears
+  d=smax(d,-sdE(OX,y,z, 0.71,-0.07,-0.06, 0.045,0.15,0.085),0.03);        // concha
+  d=smin(d,sdCone(x,y,z, 0,-0.45,-0.16, 0,-1.25,-0.14, 0.37,0.37),0.09);   // neck root (tight join = crisp jawline)
+  return d;
+}
+// baked grids: xyz = outward normal, w = distance
+function bodySDF(x,y,z){ // neck, trapezius and collarbones only; cut just below the clavicles
+  const X=Math.abs(x);
+  let d=sdCone(x,y,z, 0,-0.5,-0.12, 0,-1.6,-0.08, 0.40,0.44);                 // neck
+  d=smin(d,sdCone(X,y,z, 0.25,-1.45,-0.14, 1.15,-1.82,-0.12, 0.27,0.26),0.3);  // trapezius slope
+  d=smin(d,sdE(x,y,z, 0,-1.95,-0.06, 1.2,0.32,0.5),0.3);                      // upper chest / back
+  d=smin(d,sdCone(X,y,z, 0.12,-1.64,0.2, 0.95,-1.7,0.12, 0.07,0.06),0.12);    // clavicles
+  return Math.max(d, -(y+2.05));
+}
+// collision version: same shape, not cut, with the rest of the torso so hanging hair drapes smoothly instead of catching on the cut
+function bodyColSDF(x,y,z){
+  const X=Math.abs(x);
+  let d=sdCone(x,y,z, 0,-0.5,-0.12, 0,-1.6,-0.08, 0.40,0.44);
+  d=smin(d,sdCone(X,y,z, 0.25,-1.45,-0.14, 1.15,-1.82,-0.12, 0.27,0.26),0.3);
+  d=smin(d,sdE(x,y,z, 0,-1.95,-0.06, 1.2,0.32,0.5),0.3);
+  d=smin(d,sdE(x,y,z, 0,-3.3,-0.05, 1.2,1.6,0.52),0.45);
+  d=smin(d,sdCone(X,y,z, 1.25,-1.95,-0.08, 1.45,-3.6,-0.1, 0.33,0.3),0.15);
+  return d;
+}
+function makeGrid(fn, min, h, n) {
+  const [nx,ny,nz] = n, D = new Float32Array(nx*ny*nz), G4 = new Float32Array(nx*ny*nz*4);
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++)
+    D[i+nx*(j+ny*k)] = fn(min[0]+i*h, min[1]+j*h, min[2]+k*h);
+  const id = (i,j,k) => clamp(i,0,nx-1)+nx*(clamp(j,0,ny-1)+ny*clamp(k,0,nz-1));
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const gx = D[id(i+1,j,k)]-D[id(i-1,j,k)], gy = D[id(i,j+1,k)]-D[id(i,j-1,k)], gz = D[id(i,j,k+1)]-D[id(i,j,k-1)];
+    const l = Math.hypot(gx,gy,gz)||1, o = id(i,j,k)*4;
+    G4[o] = gx/l; G4[o+1] = gy/l; G4[o+2] = gz/l; G4[o+3] = D[id(i,j,k)];
+  }
+  return {fn, min, h, n, data: G4};
+}
+let HG, BG;
+let sD = 0, sNx = 0, sNy = 1, sNz = 0;   // last sample
+function gridSample(Gd,x,y,z) {
+  const fx = (x-Gd.min[0])/Gd.h, fy = (y-Gd.min[1])/Gd.h, fz = (z-Gd.min[2])/Gd.h, n = Gd.n, g = Gd.data;
+  const i = Math.floor(fx), j = Math.floor(fy), k = Math.floor(fz);
+  if (i<0||j<0||k<0||i>=n[0]-1||j>=n[1]-1||k>=n[2]-1) { sD = 1; return false; }
+  const tx = fx-i, ty = fy-j, tz = fz-k, nx = n[0], nxy = nx*n[1];
+  let d = 0, ax = 0, ay = 0, az = 0;
+  for (let c = 0; c < 8; c++) {
+    const ox = c&1, oy = (c>>1)&1, oz = c>>2, w = (ox?tx:1-tx)*(oy?ty:1-ty)*(oz?tz:1-tz), o = (i+ox+(j+oy)*nx+(k+oz)*nxy)*4;
+    ax += w*g[o]; ay += w*g[o+1]; az += w*g[o+2]; d += w*g[o+3];
+  }
+  const l = Math.hypot(ax,ay,az)||1; sD = d; sNx = ax/l; sNy = ay/l; sNz = az/l; return true;
+}
+const sdfSample = (x,y,z) => gridSample(HG,x,y,z);
+function projectToSurface(q, off) { // q: head-local point near the skin -> moved onto skin + off
+  for (let it = 0; it < 4; it++) { if (!sdfSample(q[0],q[1],q[2])) break; const k = sD-off; q[0] -= sNx*k; q[1] -= sNy*k; q[2] -= sNz*k; }
+  return q;
+}
+function sdfNormal(x,y,z,fn=headSDF) { const e = 0.003;
+  const a = fn(x+e,y-e,z-e), b = fn(x-e,y-e,z+e), c = fn(x-e,y+e,z-e), d = fn(x+e,y+e,z+e);
+  const n = [a-b-c+d, -a-b+c+d, -a+b-c+d], l = Math.hypot(...n)||1; return n.map(v => v/l); }
+
+// ---------------------------------------------------------------- hairline
+function maxPolar(phi) { const k = (1 - Math.cos(phi)) / 2, a = Math.abs(phi); // rounded hairline with slightly receding temples
+  return (60 + 58 * Math.pow(k, 1.1) - 6*Math.exp(-(((a-0.62)/0.2)**2)) + 2*Math.exp(-((a/0.15)**2))) * Math.PI / 180; }
+const CR = [0,0.12,-0.06], CRR = [0.68,0.80,0.86];   // cranium centre / radii
+function scalpRoot(u) { // u: unit dir from cranium centre -> {u, q (local pos on skin), n, polar, mp}
+  const polar = Math.acos(clamp(u[1],-1,1)), phi = Math.atan2(u[0], u[2]), mp = maxPolar(phi);
+  if (polar > mp) return null;
+  const q = projectToSurface([CR[0]+u[0]*CRR[0], CR[1]+u[1]*CRR[1], CR[2]+u[2]*CRR[2]], 0.004);
+  sdfSample(q[0],q[1],q[2]);
+  return {u, q, n:[sNx,sNy,sNz], polar, mp};
+}
+
+// ---------------------------------------------------------------- simulation state
+let G = 0, pos, vel, prd, cor, rest, margin, segL, kShape = new Float32Array(NP), touch = new Uint8Array(0);
+let roots = [];
+// grid for hair-hair interaction + self-shadow density
+const GH = 0.2, GN = [25, 34, 25], GOFF = [-2.4, -5.0, -2.4];
+const GC = GN[0]*GN[1]*GN[2];
+const gw = new Float32Array(GC), gvx = new Float32Array(GC), gvy = new Float32Array(GC), gvz = new Float32Array(GC);
+let gmin = [0,0,0], simTime = 0;
+
+// keeps the space in front of the face clear: an invisible, smooth rounded shield hair slides around
+const SH_C = [0,-0.22,0.55], SH_R = [0.52,0.74,0.55];
+function faceShield(l, m) {
+  const ex = (l[0]-SH_C[0])/(SH_R[0]+m), ey = (l[1]-SH_C[1])/(SH_R[1]+m), ez = (l[2]-SH_C[2])/(SH_R[2]+m), k = Math.sqrt(ex*ex+ey*ey+ez*ez);
+  if (k >= 1 || k < 1e-6) return false;
+  l[0] = SH_C[0]+(l[0]-SH_C[0])/k; l[1] = SH_C[1]+(l[1]-SH_C[1])/k; l[2] = SH_C[2]+(l[2]-SH_C[2])/k; return true;
+}
+let side = new Float32Array(0), jitter = new Float32Array(0);
+const _l = [0,0,0];
+function collide(p, j, m, R, T, B, g) {
+  // sculpted head (baked SDF, head local space) + eyeballs
+  let x = p[j]-T[0], y = p[j+1]-T[1], z = p[j+2]-T[2];
+  let lx = R[0]*x+R[3]*y+R[6]*z, ly = R[1]*x+R[4]*y+R[7]*z, lz = R[2]*x+R[5]*y+R[8]*z, moved = false, contact = false;
+  _l[0] = lx; _l[1] = ly; _l[2] = lz; if (faceShield(_l, m)) { lx = _l[0]; ly = _l[1]; lz = _l[2]; moved = true; contact = true; }
+  if (sdfSample(lx,ly,lz)) { contact = contact || sD < m+0.03; if (sD < m) { const k = m-sD; lx += sNx*k; ly += sNy*k; lz += sNz*k; moved = true; } }
+  for (let e = 0; e < 2; e++) { const E = EYES[e], ex = lx-E[0], ey = ly-E[1], ez = lz-E[2], el = Math.sqrt(ex*ex+ey*ey+ez*ez), rr = EYE_R+m;
+    if (el < rr) { const k = rr/(el+1e-9); lx = E[0]+ex*k; ly = E[1]+ey*k; lz = E[2]+ez*k; moved = true; } }
+  if (moved) { p[j] = R[0]*lx+R[1]*ly+R[2]*lz+T[0]; p[j+1] = R[3]*lx+R[4]*ly+R[5]*lz+T[1]; p[j+2] = R[6]*lx+R[7]*ly+R[8]*lz+T[2]; }
+  // bust (translates with the head, does not rotate)
+  if (gridSample(BG, p[j]-B[0], p[j+1]-B[1], p[j+2]-B[2]) && sD < m) { const k = m-sD; p[j] += sNx*k; p[j+1] += sNy*k; p[j+2] += sNz*k; }
+  for (let c = 0; c < toolCaps.length; c++) {   // clipper body and wrist push hair aside
+    const C = toolCaps[c], ax = C.b[0]-C.a[0], ay = C.b[1]-C.a[1], az = C.b[2]-C.a[2], px = p[j]-C.a[0], py = p[j+1]-C.a[1], pz = p[j+2]-C.a[2];
+    const t = clamp((px*ax+py*ay+pz*az)/(ax*ax+ay*ay+az*az+1e-9), 0, 1), dx = px-ax*t, dy = py-ay*t, dz = pz-az*t, d = Math.hypot(dx, dy, dz), rr = C.r+0.01;
+    if (d < rr && d > 1e-6) { const k = (rr-d)/d; p[j] += dx*k; p[j+1] += dy*k; p[j+2] += dz*k; }
+  }
+  return contact;
+}
+
+function gridSplat() {
+  gw.fill(0); gvx.fill(0); gvy.fill(0); gvz.fill(0);
+  const inv = 1/GH, nx = GN[0], ny = GN[1], nxy = nx*ny;
+  for (let g = 0; g < G; g++) for (let i = 1; i < NP; i++) {
+    const j = (g*NP+i)*3;
+    const fx = (pos[j]-gmin[0])*inv, fy = (pos[j+1]-gmin[1])*inv, fz = (pos[j+2]-gmin[2])*inv;
+    const ix = Math.floor(fx), iy = Math.floor(fy), iz = Math.floor(fz);
+    if (ix<0||iy<0||iz<0||ix>=nx-1||iy>=ny-1||iz>=GN[2]-1) continue;
+    const tx = fx-ix, ty = fy-iy, tz = fz-iz, vx = vel[j], vy = vel[j+1], vz = vel[j+2];
+    for (let c = 0; c < 8; c++) {
+      const ox = c&1, oy = (c>>1)&1, oz = c>>2;
+      const w = (ox?tx:1-tx)*(oy?ty:1-ty)*(oz?tz:1-tz), id = ix+ox+(iy+oy)*nx+(iz+oz)*nxy;
+      gw[id] += w; gvx[id] += w*vx; gvy[id] += w*vy; gvz[id] += w*vz;
+    }
+  }
+}
+
+function gridGather(h) {
+  const fr = P.fric*0.35, rep = P.vol*0.9, inv = 1/GH, nx = GN[0], ny = GN[1], nxy = nx*ny;
+  if (fr <= 0 && rep <= 0) return;
+  for (let g = 0; g < G; g++) for (let i = 2; i < NP; i++) {
+    const j = (g*NP+i)*3;
+    const fx = (pos[j]-gmin[0])*inv, fy = (pos[j+1]-gmin[1])*inv, fz = (pos[j+2]-gmin[2])*inv;
+    const ix = Math.floor(fx), iy = Math.floor(fy), iz = Math.floor(fz);
+    if (ix<1||iy<1||iz<1||ix>=nx-2||iy>=ny-2||iz>=GN[2]-2) continue;
+    const tx = fx-ix, ty = fy-iy, tz = fz-iz;
+    let W = 0, vx = 0, vy = 0, vz = 0, gx = 0, gy = 0, gz = 0, rho = 0;
+    for (let c = 0; c < 8; c++) {
+      const ox = c&1, oy = (c>>1)&1, oz = c>>2;
+      const wx = ox?tx:1-tx, wy = oy?ty:1-ty, wz = oz?tz:1-tz;
+      const w = wx*wy*wz, id = ix+ox+(iy+oy)*nx+(iz+oz)*nxy, m = gw[id];
+      rho += w*m; gx += (ox?1:-1)*wy*wz*m; gy += (oy?1:-1)*wx*wz*m; gz += (oz?1:-1)*wx*wy*m;
+      if (m > 1e-6) { W += w; vx += w*gvx[id]/m; vy += w*gvy[id]/m; vz += w*gvz[id]/m; }
+    }
+    if (W > 1e-6) { vel[j] += fr*(vx/W-vel[j]); vel[j+1] += fr*(vy/W-vel[j+1]); vel[j+2] += fr*(vz/W-vel[j+2]); }
+    if (rep > 0 && rho > 8) { // push from dense to sparse regions -> volume (smooth trilinear gradient)
+      const k = rep*h*inv*0.35*Math.min(1, (rho-8)/10);
+      vel[j] -= gx*k; vel[j+1] -= gy*k; vel[j+2] -= gz*k;
+    }
+  }
+}
+
+// Dynamic Follow-The-Leader (Müller et al. 2012) + local shape matching + collisions
+// ---------------------------------------------------------------- grabbing hair
+let grab = null, grabMap = null, view = null;
+function updateGrabTargets() {
+  if (!grab) { grabMap = null; return; }
+  grabMap = new Map();
+  for (const s of grab.sel) {
+    const j = (s.g*NP+s.i)*3, t = [s.o[0]+grab.disp[0], s.o[1]+grab.disp[1], s.o[2]+grab.disp[2]];
+    grabMap.set(s.g, {i: s.i, w: s.w, D: [t[0]-pos[j], t[1]-pos[j+1], t[2]-pos[j+2]]});
+  }
+}
+function project(x,y,z) { const m = view.VP, cx = m[0]*x+m[4]*y+m[8]*z+m[12], cy = m[1]*x+m[5]*y+m[9]*z+m[13], cw = m[3]*x+m[7]*y+m[11]*z+m[15];
+  return [(cx/cw*0.5+0.5)*innerWidth, (0.5-cy/cw*0.5)*innerHeight, cw]; }
+function pickHair(mx, my) {
+  if (!view || !G) return null;
+  const R = Math.max(26, 48*Math.min(1, 7/cam.dist)*Math.min(1, innerHeight/700)+10), cand = [];
+  for (let g = 0; g < G; g++) {
+    let best = null;
+    for (let i = 3; i < NP; i += 1) { const j = (g*NP+i)*3, p = project(pos[j], pos[j+1], pos[j+2]), d = Math.hypot(p[0]-mx, p[1]-my);
+      if (d < R && (!best || d < best.d)) best = {g, i, d, z: p[2]}; }
+    if (best) cand.push(best);
+  }
+  if (!cand.length) return null;
+  // hair hidden behind the head can't be grabbed
+  const hc = project(head.T[0], head.T[1], head.T[2]), hr = project(head.T[0]+view.r[0]*0.62, head.T[1]+view.r[1]*0.62, head.T[2]+view.r[2]*0.62);
+  const overHead = Math.hypot(hc[0]-mx, hc[1]-my) < Math.hypot(hr[0]-hc[0], hr[1]-hc[1])*0.95;
+  let zmin = Math.min(...cand.map(c => c.z));
+  if (overHead && zmin > hc[2]-0.2) return null;
+  const sel = cand.filter(c => c.z < zmin + 0.55).sort((a,b) => a.d-b.d).slice(0, 90);
+  return {sel: sel.map(c => ({g: c.g, i: c.i, w: (1 - c.d/R)**1.2 * 0.85 + 0.15})), R};
+}
+function rayPlane(mx, my, P0) { // camera ray through the cursor, hit on the plane through P0 facing the camera
+  const f = view.f, r = view.r, u = view.u, t = Math.tan(0.31), a = innerWidth/innerHeight;
+  const nx = (mx/innerWidth)*2-1 + view.sx, ny = 1-(my/innerHeight)*2 - view.sy;
+  const d = [0,1,2].map(k => f[k] + r[k]*nx*t*a + u[k]*ny*t);
+  const den = d[0]*f[0]+d[1]*f[1]+d[2]*f[2], s = ((P0[0]-view.eye[0])*f[0]+(P0[1]-view.eye[1])*f[1]+(P0[2]-view.eye[2])*f[2])/den;
+  return [view.eye[0]+d[0]*s, view.eye[1]+d[1]*s, view.eye[2]+d[2]*s];
+}
+
+function simStep(h, pre) {
+  const R = head.R, T = head.T, B = head.pos;
+  const gy = -GRAV * P.grav, cd = 1.6, dampF = Math.exp(-(pre ? 6 : P.damp*3.0) * h), sD = 0.9;
+  // wind
+  const wa = simTime*0.13, gust = P.wind*45*(0.65+0.35*Math.sin(simTime*1.3)*Math.sin(simTime*0.71+1.0));
+  const Wx = Math.cos(wa)*gust*0.6 + gust*0.4, Wz = Math.sin(wa)*gust*0.6 + gust*0.5;
+  simTime += h;
+  gmin = [B[0]+GOFF[0], B[1]+GOFF[1], B[2]+GOFF[2]];
+  for (let i = 0; i < NP; i++) kShape[i] = pre ? 0.5*Math.pow(1-i/S, 1.3) : P.stiff*0.22*Math.pow(1-i/S, 4) + (i < 2 ? 0.1 : 0); // settling keeps the brushed shape near the scalp
+  // head motion since the last step (for scalp friction)
+  const Rp = head.Rp || R, Tp = head.Tp || T, mu = pre ? 0 : 0.22;
+  // 1. external forces
+  for (let g = 0; g < G; g++) {
+    const b = g*NP, j0 = b*3, r = roots[g];
+    const lx = rest[j0], ly = rest[j0+1], lz = rest[j0+2];
+    const wx = R[0]*lx+R[1]*ly+R[2]*lz+T[0], wy = R[3]*lx+R[4]*ly+R[5]*lz+T[1], wz = R[6]*lx+R[7]*ly+R[8]*lz+T[2];
+    vel[j0] = (wx-pos[j0])/h; vel[j0+1] = (wy-pos[j0+1])/h; vel[j0+2] = (wz-pos[j0+2])/h;
+    pos[j0] = wx; pos[j0+1] = wy; pos[j0+2] = wz;
+    for (let i = 1; i < NP; i++) {
+      const j = (b+i)*3;
+      let vx = vel[j], vy = vel[j+1] + gy*h, vz = vel[j+2];
+      const x = pos[j], y = pos[j+1], z = pos[j+2], tf = i/S;
+      const turb = 1 + 0.35*Math.sin(1.7*x + 2.3*simTime + y) ;
+      const wxl = Wx*turb, wyl = gust*0.22*Math.sin(2.1*y + 3.1*simTime + z*1.3), wzl = Wz*turb;
+      const c = cd*h*(0.4+0.6*tf);
+      vx += (wxl-vx)*c; vy += (wyl-vy)*c; vz += (wzl-vz)*c;
+      vel[j] = vx*dampF; vel[j+1] = vy*dampF; vel[j+2] = vz*dampF;
+    }
+  }
+  // 2. hair-hair interaction on a voxel grid
+  if (!pre) { gridSplat(); gridGather(h); }
+  // 3. constraints
+  for (let g = 0; g < G; g++) {
+    const b = g*NP, m = margin[g], L = segL[g];
+    const j0 = b*3; prd[j0] = pos[j0]; prd[j0+1] = pos[j0+1]; prd[j0+2] = pos[j0+2];
+    for (let i = 1; i < NP; i++) {
+      const j = (b+i)*3, jp = j-3;
+      let px = pos[j]+vel[j]*h, py = pos[j+1]+vel[j+1]*h, pz = pos[j+2]+vel[j+2]*h;
+      const gb = grabMap && grabMap.get(g);
+      if (gb && i <= gb.i) { const f = gb.w * 0.45 * (i/gb.i)**2; px += gb.D[0]*f; py += gb.D[1]*f; pz += gb.D[2]*f; }
+      const k = Math.min(0.95, kShape[i] + kG[g]);   // + length-dependent stiffness (short hair stands up)
+      if (k > 0) {
+        const rx = rest[j]-rest[jp], ry = rest[j+1]-rest[jp+1], rz = rest[j+2]-rest[jp+2];
+        px += (prd[jp] + R[0]*rx+R[1]*ry+R[2]*rz - px)*k;
+        py += (prd[jp+1] + R[3]*rx+R[4]*ry+R[5]*rz - py)*k;
+        pz += (prd[jp+2] + R[6]*rx+R[7]*ry+R[8]*rz - pz)*k;
+      }
+      const dx = px-prd[jp], dy = py-prd[jp+1], dz = pz-prd[jp+2];
+      const s = L / (Math.sqrt(dx*dx+dy*dy+dz*dz) + 1e-9);
+      const nx = prd[jp]+dx*s, ny = prd[jp+1]+dy*s, nz = prd[jp+2]+dz*s;
+      cor[j] = nx-px; cor[j+1] = ny-py; cor[j+2] = nz-pz;
+      prd[j] = nx; prd[j+1] = ny; prd[j+2] = nz;
+      const tc = collide(prd, j, m, R, T, B, g); touch[b+i] = tc ? 1 : 0;
+      if (tc && mu > 0) {
+        // scalp friction: hair resting on the head is carried with it instead of sliding off
+        const ox = pos[j]-Tp[0], oy = pos[j+1]-Tp[1], oz = pos[j+2]-Tp[2];
+        const lx = Rp[0]*ox+Rp[3]*oy+Rp[6]*oz, ly = Rp[1]*ox+Rp[4]*oy+Rp[7]*oz, lz = Rp[2]*ox+Rp[5]*oy+Rp[8]*oz;
+        prd[j]   += (R[0]*lx+R[1]*ly+R[2]*lz+T[0]-prd[j])*mu;
+        prd[j+1] += (R[3]*lx+R[4]*ly+R[5]*lz+T[1]-prd[j+1])*mu;
+        prd[j+2] += (R[6]*lx+R[7]*ly+R[8]*lz+T[2]-prd[j+2])*mu;
+        collide(prd, j, m, R, T, B, g);
+      }
+    }
+    for (let i = 1; i < NP; i++) {
+      const j = (b+i)*3, last = i === S;
+      vel[j]   = (prd[j]-pos[j])/h     - (last ? 0 : sD*cor[j+3]/h);
+      vel[j+1] = (prd[j+1]-pos[j+1])/h - (last ? 0 : sD*cor[j+4]/h);
+      vel[j+2] = (prd[j+2]-pos[j+2])/h - (last ? 0 : sD*cor[j+5]/h);
+      pos[j] = prd[j]; pos[j+1] = prd[j+1]; pos[j+2] = prd[j+2];
+      if (!pre) {
+        const r0 = b*3, hvx = vel[r0], hvy = vel[r0+1], hvz = vel[r0+2];        // root (head) velocity
+        let rx = vel[j]-hvx, ry = vel[j+1]-hvy, rz = vel[j+2]-hvz;
+        const sp2 = rx*rx+ry*ry+rz*rz, f = (touch[b+i] ? 0.8 : 1) * (sp2 < 0.0036 ? 0.82 : 1);
+        if (f < 1) { vel[j] = hvx+rx*f; vel[j+1] = hvy+ry*f; vel[j+2] = hvz+rz*f; }
+      }
+    }
+  }
+  head.Rp = R.slice(); head.Tp = T.slice();
+}
+
+function buildGuides() {
+  seed = 777; roots = [];
+  const N = 1500, ga = Math.PI*(3-Math.sqrt(5));
+  for (let k = 0; k < N; k++) {
+    const y = 1 - 2*(k+0.5)/N, r = Math.sqrt(1-y*y), th = ga*k;
+    const rt = scalpRoot([Math.cos(th)*r, y, Math.sin(th)*r]);
+    if (rt) roots.push(rt);
+  }
+  for (let k = 0; k < 120; k++) {
+    const phi = -Math.PI + (k+0.5)/120*2*Math.PI, pol = maxPolar(phi) - 0.035;
+    const rt = scalpRoot([Math.sin(pol)*Math.sin(phi), Math.cos(pol), Math.sin(pol)*Math.cos(phi)]);
+    if (rt) roots.push(rt);
+  }
+  G = roots.length; kG = new Float32Array(G);
+  pos = new Float32Array(G*NP*3); vel = new Float32Array(G*NP*3); prd = new Float32Array(G*NP*3);
+  cor = new Float32Array(G*NP*3); rest = new Float32Array(G*NP*3); touch = new Uint8Array(G*NP);
+  margin = new Float32Array(G); segL = new Float32Array(G); side = new Float32Array(G); jitter = new Float32Array(G);
+  for (let g = 0; g < G; g++) {
+    const r = roots[g];
+    segL[g] = P.length*(0.94 + 0.08*rnd())/S;
+    margin[g] = 0.012 + 0.085*Math.pow(1 - r.polar/r.mp, 1.3);   // crown hair layers on top
+    // comb: centre part, hair falls down the sides of the face; front half lands in front of the shoulders
+    let p = r.q.slice(); const sm = margin[g]+0.02;
+    const sx = side[g] = Math.abs(r.q[0]) > 0.015 ? Math.sign(r.q[0]) : (g % 2 ? 1 : -1), front = clamp((r.q[2]+0.25)/0.6, 0, 1);
+    jitter[g] = 0.045*rnd();
+    for (let i = 0; i < NP; i++) {
+      const j = (g*NP+i)*3;
+      if (i > 0) {
+        const near = sdfSample(p[0],p[1],p[2]) && sD < 0.2, n = [sNx,sNy,sNz];
+        let c;
+        if (near && p[1] > -0.4) {
+          const lat = clamp(1 - Math.abs(p[0])/0.75, 0, 1);
+          c = [sx*(0.25+1.5*lat), -1, -0.2 - 0.45*(1-front)];
+          const dn = c[0]*n[0]+c[1]*n[1]+c[2]*n[2]; if (dn < 0) c = c.map((v,a) => v - n[a]*dn);
+        } else c = [sx*0.05, -1, front > 0.5 ? 0.14 : -0.2];
+        const cl = Math.hypot(...c) || 1; p = p.map((v,a) => v + c[a]/cl*segL[g]);
+        faceShield(p, sm);
+        if (sdfSample(p[0],p[1],p[2]) && sD < sm) { const kk = sm-sD; p[0] += sNx*kk; p[1] += sNy*kk; p[2] += sNz*kk; }
+        if (gridSample(BG, p[0],p[1],p[2]) && sD < sm) { const kk = sm-sD; p[0] += sNx*kk; p[1] += sNy*kk; p[2] += sNz*kk; }
+      }
+      pos[j] = p[0]; pos[j+1] = p[1]; pos[j+2] = p[2];
+    }
+  }
+  rest.set(pos); // roots (index 0) are read from rest during settling
+  // settle a natural rest pose with the head at identity
+  const saveA = head.ang.slice(), saveP = head.pos.slice();
+  head.ang = [0,0,0]; head.pos = [0,0,0]; updateHeadXf();
+  for (let s = 0; s < 260; s++) simStep(1/60, true);
+  for (let s = 0; s < 60; s++) simStep(1/60, true); // second pass lets crown layers settle
+  rest.set(pos);
+  head.ang = saveA; head.pos = saveP; updateHeadXf();
+  placeAtRest();
+}
+function placeAtRest() {
+  const R = head.R, T = head.T; head.Rp = null; head.Tp = null;
+  for (let k = 0; k < G*NP; k++) {
+    const j = k*3, x = rest[j], y = rest[j+1], z = rest[j+2];
+    pos[j] = R[0]*x+R[1]*y+R[2]*z+T[0]; pos[j+1] = R[3]*x+R[4]*y+R[5]*z+T[1]; pos[j+2] = R[6]*x+R[7]*y+R[8]*z+T[2];
+  }
+  vel.fill(0);
+}
+
+// ---------------------------------------------------------------- GL helpers
+function sh(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+function prog(vs, fs) { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name.replace('[0]','')] = gl.getUniformLocation(p, a.name); }
+  return {p, u}; }
+
+const COMMON = `
+${GLSL_EYE}
+vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0); }
+uniform highp sampler3D uDens; uniform vec3 uGridMin; uniform vec3 uGridN; uniform float uInvH;
+float densAt(vec3 p){ return texture(uDens, ((p-uGridMin)*uInvH+0.5)/uGridN).r; }
+float hairShadow(vec3 p, vec3 L, float k){ float d=0.0; for(int i=1;i<=6;i++) d+=densAt(p+L*(0.06+float(i)*0.13)); return exp(-d*k); }
+uniform highp sampler3D uSdf; uniform vec3 uSdfMin; uniform vec3 uSdfN; uniform float uSdfInvH;
+vec4 sdfAt(vec3 q){ vec3 g=(q-uSdfMin)*uSdfInvH; if(any(lessThan(g,vec3(0.0)))||any(greaterThan(g,uSdfN-1.0))) return vec4(0,1,0,1); return texture(uSdf,(g+0.5)/uSdfN); }
+uniform highp sampler3D uBodySdf; uniform vec3 uBMin; uniform vec3 uBN; uniform float uBInvH;
+vec4 bodyAt(vec3 q){ vec3 g=(q-uBMin)*uBInvH; if(any(lessThan(g,vec3(0.0)))||any(greaterThan(g,uBN-1.0))) return vec4(0,1,0,1); return texture(uBodySdf,(g+0.5)/uBN); }
+float softShadow(vec3 q, vec3 L){ float r=1.0, t=0.04; for(int i=0;i<18;i++){ float d=sdfAt(q+L*t).w-0.006; r=min(r,4.0*d/t); t+=clamp(d,0.012,0.09); if(r<0.02||t>1.4) break; } return clamp(r,0.0,1.0); }
+`;
+
+// --- background
+const bgP = prog(`#version 300 es
+out vec2 vUv; void main(){ vec2 p=vec2((gl_VertexID<<1)&2, gl_VertexID&2); vUv=p; gl_Position=vec4(p*2.0-1.0,0.9999,1.0); }`,
+`#version 300 es
+precision highp float; in vec2 vUv; out vec4 o; uniform float uAsp;
+void main(){ vec2 q=(vUv-vec2(0.42,0.62)); q.x*=uAsp; float r=length(q);
+  vec3 c=mix(vec3(0.20,0.195,0.19), vec3(0.045,0.045,0.05), smoothstep(0.0,1.1,r));
+  c+= (fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-0.5)/255.0;
+  o=vec4(c,1.0); }`);
+
+// --- head (skin) / neck
+const meshVS = `#version 300 es
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm;
+uniform mat4 uVP; uniform mat3 uR; uniform vec3 uT;
+out vec3 vW; out vec3 vN; out vec3 vL; out vec3 vNL;
+void main(){ vW=uR*aPos+uT; vN=uR*aNrm; vL=aPos; vNL=aNrm; gl_Position=uVP*vec4(vW,1.0); }`;
+const meshP = prog(meshVS, `#version 300 es
+precision highp float; ${COMMON}
+in vec3 vW; in vec3 vN; in vec3 vL; in vec3 vNL; out vec4 o;
+uniform vec3 uBase, uHair, uKey, uRim, uCam, uKeyL, uBodyY; uniform int uIsHead;
+float hs(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+  return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y); }
+vec3 wrapD(float nl, vec3 w){ return clamp((vec3(nl)+w)/(1.0+w),0.0,1.0); }
+void main(){
+  vec3 N=normalize(vN), V=normalize(uCam-vW), L=uKey, base=uBase;
+  float sh=hairShadow(vW+N*0.03,L,0.05), ao=1.0, oily=0.6, brow=0.0, ear=0.0;
+  vec3 q=vL;
+  if(uIsHead==1){
+    float X=abs(q.x);
+    // pores / micro variation
+    float pn=vn(q.xy*90.0+q.z*37.0)*0.5+vn(q.yz*210.0)*0.5;
+    N=normalize(N+(vN*0.0)+0.035*(pn-0.5)*normalize(cross(N,vec3(0.3,1.0,0.2))));
+    // scalp under hair
+    vec3 u=normalize((q-vec3(0.0,0.12,-0.06))/vec3(0.68,0.80,0.86));
+    float polar=acos(clamp(u.y,-1.0,1.0)), phi=atan(u.x,u.z), k=(1.0-cos(phi))*0.5, aph=abs(phi);
+    float mp=radians(60.0+58.0*pow(k,1.1)-6.0*exp(-pow((aph-0.62)/0.2,2.0))+2.0*exp(-pow(aph/0.15,2.0)));
+    float sc=smoothstep(mp+0.01,mp-0.16,polar)*0.85;
+    // lips
+    float le=pow(q.x/0.155,2.0)+pow((q.y+0.52)/0.07,2.0);
+    float lip=smoothstep(1.15,0.7,le)*smoothstep(0.66,0.76,q.z);
+    base=mix(base, base*vec3(0.95,0.42,0.45), lip*0.85);
+    base*=1.0-0.55*smoothstep(0.007,0.0,abs(q.y+0.522-0.01*pow(X/0.14,2.0)))*smoothstep(0.155,0.12,X)*step(0.7,q.z);
+    // cheeks / nose warmth
+    base*=mix(vec3(1.0), vec3(1.06,0.9,0.88), exp(-pow(length(vec2(X-0.33,q.y+0.22))/0.16,2.0))*step(0.3,q.z));
+    base*=mix(vec3(1.0), vec3(1.05,0.88,0.86), exp(-pow(length(vec2(q.x,q.y+0.24))/0.09,2.0)));
+    oily=0.5+0.35*exp(-pow(length(vec2(q.x,q.y-0.32))/0.25,2.0))+0.5*exp(-pow(length(vec2(q.x,q.y+0.2))/0.08,2.0))+lip*1.3;
+    // eyebrows
+    float t=(X-0.07)/0.36, yb=0.215+0.05*sin(t*2.7)-0.015*t, w=0.03*(1.0-0.55*t);
+    brow=smoothstep(w,w*0.35,abs(q.y-yb))*step(0.0,t)*smoothstep(1.0,0.82,t)*smoothstep(0.55,0.66,q.z);
+    brow*=0.55+0.45*smoothstep(0.3,0.8,vn(vec2(X*160.0-(q.y-yb)*60.0,(q.y-yb)*30.0+X*8.0)));
+    vec3 browC=mix(uHair,vec3(0.02,0.012,0.008),0.55)*0.8;
+    base=mix(base,browC,brow*0.5);
+    // lash lines
+    vec3 E=vec3(sign(q.x)*EX,EY,EZ); float de=length(q-E)-LID_R;
+    float dx=X-EX, ey=q.y-EY, up=lidUp(dx), lo=lidLo(dx);
+    float edgeU=smoothstep(0.009,0.0,abs(ey-up-0.002))*smoothstep(0.016,0.0,de)*smoothstep(0.13,0.1,abs(dx));
+    float liner=smoothstep(0.016,0.0,ey-up)*step(up-0.004,ey)*smoothstep(0.02,0.0,de)*smoothstep(0.13,0.06,abs(dx))*smoothstep(-0.12,0.05,dx);
+    float edgeL=smoothstep(0.006,0.0,abs(ey-lo))*smoothstep(0.014,0.0,de)*smoothstep(0.12,0.08,abs(dx));
+    base=mix(base,vec3(0.012,0.008,0.006),clamp(edgeU*0.95+liner*0.5+edgeL*0.3,0.0,1.0));
+    float caruncle=exp(-pow(length(vec2(dx+0.118,ey+0.003))/0.016,2.0))*smoothstep(0.03,0.0,de);   // pink inner corner
+    base=mix(base,vec3(0.55,0.2,0.2)*0.8,caruncle*0.7);
+    float lidSh=smoothstep(0.06,0.0,ey-up)*step(0.0,ey-up)*smoothstep(0.05,0.0,de)*0.18;            // soft lid shading
+    base*=1.0-lidSh;
+    base=mix(base,uHair*0.55,sc*0.6);
+    ear=smoothstep(0.55,0.66,X)*smoothstep(0.3,0.15,abs(q.y+0.08));
+    // occlusion and cast shadows from the sculpt
+    ao=clamp((sdfAt(q+vNL*0.07).w+0.005)/0.07,0.0,1.0); ao=mix(0.55,1.0,ao);
+    sh*=mix(0.3,1.0,softShadow(q+vNL*0.05,uKeyL));
+  } else {
+    float by=vW.y-uBodyY.y;
+    base*=smoothstep(-2.07,-1.8,by);
+    ao=mix(0.6,1.0,clamp((bodyAt(vL+vNL*0.08).w+0.01)/0.08,0.0,1.0));
+  }
+  float nl=dot(N,L);
+  vec3 shc=pow(vec3(sh),vec3(0.55,1.0,1.25));                       // red-shifted shadow edge (subsurface)
+  vec3 diff=wrapD(nl,vec3(0.45,0.2,0.12))*shc;
+  vec3 H=normalize(L+V); float nh=max(dot(N,H),0.0), F=0.028+0.972*pow(1.0-max(dot(V,H),0.0),5.0);
+  float spec=(pow(nh,55.0)*0.7+pow(nh,14.0)*0.3)*F*oily*2.2*sh*step(0.0,nl);
+  float rim=pow(1.0-max(dot(N,V),0.0),3.0)*max(0.0,dot(N,uRim));
+  vec3 trans=vec3(0.9,0.22,0.1)*pow(max(0.0,dot(-V,L)),2.0)*ear*0.6;
+  vec3 F2=normalize(uCam-vW+vec3(0.0,1.5,0.0));                      // soft fill from the camera side
+  vec3 fill=wrapD(dot(N,F2),vec3(0.5,0.3,0.2))*0.45*vec3(0.9,0.95,1.05);
+  vec3 c=base*diff*vec3(2.1,2.0,1.85) + vec3(spec)*vec3(2.0,1.95,1.9)*(1.0-brow*0.8)
+        + base*(fill+(0.14+0.06*N.y))*ao + base*rim*vec3(0.6,0.7,0.9)*0.8 + base*trans;
+  c*=mix(1.0,ao,0.6);
+  o=vec4(pow(aces(c*1.05),vec3(1.0/2.2)),1.0);
+}`);
+// --- eyes
+const eyeP = prog(meshVS, `#version 300 es
+precision highp float; ${COMMON}
+in vec3 vW; in vec3 vN; in vec3 vL; in vec3 vNL; out vec4 o;
+uniform vec3 uKey, uKeyL, uRim, uCam, uCamL, uEyeC, uIris;
+float hs(float x){ return fract(sin(x*91.17)*43758.5453); }
+void main(){
+  vec3 d=normalize(vL-uEyeC), g=normalize(uCamL-uEyeC), f=vec3(0,0,1);
+  float cg=dot(g,f); if(cg<0.85){ vec3 s=normalize(g-f*cg); g=f*0.85+s*0.52678; } // gaze follows the cursor (camera when idle), limited
+  vec3 e1=normalize(cross(vec3(0,1,0),g)), e2=cross(g,e1);
+  float a=acos(clamp(dot(d,g),-1.0,1.0)), ph=atan(dot(d,e2),dot(d,e1));
+  const float IR=0.56, PR=0.2;
+  float fib=0.7+0.3*sin(ph*37.0+sin(ph*11.0)*3.0)*sin(ph*23.0+a*20.0);
+  vec3 iris=uIris*mix(1.6,0.6,a/IR)*fib;
+  iris=mix(iris,uIris*vec3(1.6,1.3,0.8)*1.4,smoothstep(0.26,0.2,a)*0.6);                // collarette
+  iris*=mix(1.0,0.25,smoothstep(IR-0.12,IR,a));                                     // limbal ring
+  vec3 scl=vec3(0.78,0.74,0.70)*mix(vec3(1.0),vec3(1.0,0.78,0.74),smoothstep(0.7,1.4,a));
+  vec3 base=a<IR?iris:mix(iris*0.25,scl,smoothstep(IR,IR+0.05,a));
+  base=mix(vec3(0.004),base,smoothstep(PR-0.015,PR+0.01,a));
+  vec3 N=normalize(vN), V=normalize(uCam-vW), L=uKey;
+  float sh=softShadow(vL+vNL*0.03,uKeyL)*hairShadow(vW,L,0.05);
+  float ao=mix(0.45,1.0,clamp((sdfAt(vL+vNL*0.035).w+0.01)/0.05,0.0,1.0));
+  float nl=max(dot(N,L),0.0);
+  vec3 H=normalize(L+V); float spec=pow(max(dot(N,H),0.0),900.0)*6.0+pow(max(dot(N,H),0.0),90.0)*0.25;
+  vec3 c=base*(nl*sh*vec3(2.4,2.3,2.1)+0.25*ao) + vec3(spec)*sh*ao;
+  vec3 R=reflect(-V,N); c+=vec3(0.06,0.065,0.075)*smoothstep(-0.2,0.6,R.y)*ao;      // studio reflection
+  c*=ao;
+  o=vec4(pow(aces(c),vec3(1.0/2.2)),1.0);
+}`);
+
+// --- hair
+const hairP = prog(`#version 300 es
+precision highp float; precision highp sampler2D; ${COMMON}
+layout(location=0) in float aT;
+layout(location=1) in vec3 aG; layout(location=2) in vec3 aW; layout(location=3) in vec3 aOff; layout(location=4) in vec4 aRnd; layout(location=5) in float aEdge;
+uniform sampler2D uGuides; uniform mat4 uVP; uniform mat3 uHeadR; uniform mat3 uHeadRT; uniform vec3 uHeadT; uniform vec3 uHR;
+uniform float uCurl, uCurlF, uFrizz, uClump, uWave; uniform vec3 uKey, uBodyP;
+out vec3 vPos; out vec3 vTan; out float vT; out float vSh; out float vAO; out float vTone; out float vSeed; out float vA;
+const int NP=${NP};
+vec3 gp(int g,int i){ return texelFetch(uGuides, ivec2(clamp(i,0,NP-1),g),0).xyz; }
+float guideLen(int g){ return texelFetch(uGuides, ivec2(0,g),0).w; }
+void gs(int g,float s,out vec3 p,out vec3 d){
+  float fi=floor(s); int i=int(fi); float f=s-fi; if(i>=NP-1){ i=NP-2; f=1.0; }
+  vec3 p1=gp(g,i), p2=gp(g,i+1); vec3 p0=(i==0)?2.0*p1-p2:gp(g,i-1); vec3 p3=(i+2>NP-1)?2.0*p2-p1:gp(g,i+2);
+  vec3 b=p2-p0, c=2.0*p0-5.0*p1+4.0*p2-p3, e=-p0+3.0*p1-3.0*p2+p3;
+  p=0.5*(2.0*p1+b*f+c*f*f+e*f*f*f); d=0.5*(b+2.0*c*f+3.0*e*f*f);
+}
+float h1(float x){ return fract(sin(x*12.9898)*43758.5453); }
+void main(){
+  float t=aT*aRnd.y; float s=t*float(NP-1);
+  float Lg=aW.x*guideLen(int(aG.x))+aW.y*guideLen(int(aG.y))+aW.z*guideLen(int(aG.z));
+  float cl=uClump*smoothstep(0.0,0.9,t);
+  vec3 w=mix(aW,vec3(1,0,0),cl);
+  vec3 p=vec3(0), d=vec3(0), pk, dk;
+  gs(int(aG.x),s,pk,dk); p+=w.x*pk; d+=w.x*dk;
+  gs(int(aG.y),s,pk,dk); p+=w.y*pk; d+=w.y*dk;
+  gs(int(aG.z),s,pk,dk); p+=w.z*pk; d+=w.z*dk;
+  p+=uHeadR*aOff*(1.0-0.85*cl);
+  vec3 dp=d*float(NP-1)*aRnd.y;
+  vec3 T=normalize(dp);
+  vec3 up=abs(T.y)<0.95?vec3(0,1,0):vec3(1,0,0);
+  vec3 N1=normalize(cross(T,up)), N2=cross(T,N1);
+  // curls: coherent per clump (guide), slight per-strand jitter
+  float gseed=h1(aG.x+1.0);
+  float ph=gseed*6.2831+aRnd.x*0.9;
+  float fq=uCurlF*(0.85+0.3*gseed);
+  float ramp=smoothstep(0.03,0.22,t);
+  float amp=uCurl*ramp*(0.8+0.4*h1(aRnd.x*7.0))*clamp(Lg/0.8,0.0,1.0);
+  float an=t*fq*6.2831+ph;
+  p+=amp*(cos(an)*N1+sin(an)*N2);
+  dp+=amp*fq*6.2831*aRnd.y*(-sin(an)*N1+cos(an)*N2);
+  // soft S-waves, coherent per lock, growing toward the ends
+  { vec3 No=normalize(p-uHeadT); No=normalize(No-T*dot(No,T)+1e-4); vec3 Sd=normalize(cross(T,No));
+    float wf=2.5*(0.92+0.16*gseed), wa=uWave*0.17*smoothstep(0.12,0.45,t)*(0.55+0.45*t)*(0.85+0.3*h1(aG.x*3.1))*smoothstep(0.25,1.0,Lg);
+    float wn=t*wf*6.2831+gseed*6.2831+aRnd.x*0.15;
+    p+=wa*(sin(wn)*Sd+0.45*cos(wn)*No);
+    dp+=wa*wf*6.2831*aRnd.y*(cos(wn)*Sd-0.45*sin(wn)*No); }
+  // frizz & flyaways
+  float fz=uFrizz*t*t*0.09*(1.0+2.5*aRnd.w)*clamp(Lg,0.0,1.0);
+  float q=aRnd.x*40.0;
+  p+=fz*vec3(sin(t*31.0+q),sin(t*37.0+q*1.7),sin(t*27.0+q*2.3));
+  dp+=fz*vec3(31.0*cos(t*31.0+q),37.0*cos(t*37.0+q*1.7),27.0*cos(t*27.0+q*2.3))*aRnd.y;
+  // never through the face: push out of the sculpted skin, eyeballs and neck
+  vec3 ql=uHeadRT*(p-uHeadT); float mg=0.012+0.01*t;
+  { vec3 sc=vec3(0.0,-0.22,0.55), sr=vec3(0.52,0.74,0.55)+mg; float k=length((ql-sc)/sr); if(k<1.0) ql=sc+(ql-sc)/max(k,1e-4); }  // face shield
+  vec4 sd=sdfAt(ql);
+  if(sd.w<mg) ql+=sd.xyz*(mg-sd.w);
+  for(int e=0;e<2;e++){ vec3 E=vec3(e==0?-EX:EX,EY,EZ); vec3 r=ql-E; float l=length(r); if(l<LID_R) ql=E+r*(LID_R/max(l,1e-4)); }
+  p=uHeadR*ql+uHeadT;
+  { vec4 bd=bodyAt(p-uBodyP); if(bd.w<mg) p+=bd.xyz*(mg-bd.w); }
+  vTan=normalize(dp); vPos=p; vT=aT; vTone=aRnd.z*(0.82+0.36*gseed); vSeed=aRnd.x;
+  // self shadow (deep opacity through density grid) + head occlusion
+  float shd=hairShadow(p,uKey,0.045);
+  vec3 o=uHeadRT*(p-uHeadT)/uHR, dr=(uHeadRT*uKey)/uHR;
+  float A=dot(dr,dr), Bq=dot(o,dr), Cq=dot(o,o)-1.0, disc=Bq*Bq-A*Cq;
+  if(disc>0.0 && -Bq>0.0) shd*=mix(1.0,0.12,smoothstep(0.0,0.08*A,disc));
+  vSh=shd; vAO=exp(-densAt(p)*0.022);
+  vA=(1.0-smoothstep(0.82,1.0,aT))*0.92*mix(0.45*smoothstep(0.0,0.06,aT),1.0,aEdge);
+  gl_Position=uVP*vec4(p,1.0);
+}`,
+`#version 300 es
+precision highp float;
+vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0); }
+in vec3 vPos; in vec3 vTan; in float vT; in float vSh; in float vAO; in float vTone; in float vSeed; in float vA; out vec4 o;
+uniform vec3 uHair, uKey, uRim, uCam, uHeadC;
+vec3 kk(vec3 T, vec3 L, vec3 V, vec3 Nh, vec3 base, float spark){
+  float TL=dot(T,L); float sTL=sqrt(max(0.0,1.0-TL*TL));
+  float wrap=clamp(dot(Nh,L)*0.5+0.5,0.0,1.0);
+  vec3 diff=base*sTL*mix(0.3,1.0,wrap);
+  vec3 H=normalize(L+V);
+  vec3 T1=normalize(T+Nh*0.10), T2=normalize(T-Nh*0.16);   // R lobe shifted to root, TRT to tip
+  float d1=dot(T1,H), d2=dot(T2,H);
+  float R=pow(sqrt(max(0.0,1.0-d1*d1)),220.0), TRT=pow(sqrt(max(0.0,1.0-d2*d2)),36.0);
+  float vis=smoothstep(-0.2,0.25,dot(Nh,L));
+  vec3 spec=(vec3(0.16)*R + base*1.3*TRT*spark)*vis;
+  vec3 tt=base*pow(max(0.0,dot(-V,L)),5.0)*1.1;               // forward transmission (backlit glow)
+  return diff+spec+tt;
+}
+void main(){
+  vec3 T=normalize(vTan), V=normalize(uCam-vPos), Nh=normalize(vPos-uHeadC);
+  vec3 base=uHair*vTone*mix(0.88,1.18,smoothstep(0.15,0.95,vT));
+  float spark=0.45+1.1*fract(sin(vSeed*91.3+floor(vT*14.0)*13.1)*43758.5);
+  vec3 c=kk(T,uKey,V,Nh,base,spark)*vSh*vec3(2.6,2.45,2.25)
+        +kk(T,uRim,V,Nh,base,1.0)*vec3(0.55,0.65,0.85)*0.8;
+  c+=base*0.35*vec3(0.85,0.9,1.0);
+  c*=vAO*mix(0.75,1.0,smoothstep(0.0,0.25,vT));
+  o=vec4(pow(aces(c*1.1),vec3(1.0/2.2)),vA);
+}`);
+
+// ---------------------------------------------------------------- meshes
+function traceMesh(Gd, fn, C, W, H, R0, warp) { // star-shaped surface: trace each direction inward onto the SDF
+  const P_ = [], N_ = [], I = [];
+  for (let y = 0; y <= H; y++) for (let x = 0; x <= W; x++) {
+    let th = y/H*Math.PI, ph = x/W*Math.PI*2;
+    if (warp) { th = th + 0.27*Math.sin(2*th); ph = ph - 0.58*Math.sin(ph); }   // more vertices on the face
+    const u = [Math.sin(th)*Math.sin(ph), Math.cos(th), Math.sin(th)*Math.cos(ph)];
+    let t = R0, q = [0,0,0];
+    for (let it = 0; it < 400; it++) {
+      q = [C[0]+u[0]*t, C[1]+u[1]*t, C[2]+u[2]*t];
+      const d = gridSample(Gd,q[0],q[1],q[2]) ? sD : 0.04;
+      if (d < 0.07) break; t -= Math.max(d*0.9, 0.003);
+    }
+    for (let it = 0; it < 120; it++) {           // exact sphere tracing on the analytic sculpt near the skin
+      q = [C[0]+u[0]*t, C[1]+u[1]*t, C[2]+u[2]*t];
+      const d = fn(q[0],q[1],q[2]); if (d < 0.0004) break; t -= Math.max(d*0.8, 0.0008);
+    }
+    P_.push(...q); N_.push(...sdfNormal(q[0],q[1],q[2],fn));
+  }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const a = y*(W+1)+x, b = a+W+1; I.push(a,b,a+1, a+1,b,b+1); }
+  return mkMesh(P_, I, false, N_);
+}
+function sphereMesh(c, r) {
+  const W = 48, H = 32, P_ = [], N_ = [], I = [];
+  for (let y = 0; y <= H; y++) for (let x = 0; x <= W; x++) {
+    const th = y/H*Math.PI, ph = x/W*Math.PI*2, u = [Math.sin(th)*Math.sin(ph), Math.cos(th), Math.sin(th)*Math.cos(ph)];
+    P_.push(c[0]+u[0]*r, c[1]+u[1]*r, c[2]+u[2]*r); N_.push(...u);
+  }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const a = y*(W+1)+x, b = a+W+1; I.push(a,b,a+1, a+1,b,b+1); }
+  return mkMesh(P_, I, false, N_);
+}
+function mkMesh(P_, I, flip, NN) {
+  let N = new Float32Array(P_.length);
+  if (NN) N = new Float32Array(NN); else {
+  for (let i = 0; i < I.length; i += 3) {
+    const a = I[i]*3, b = I[i+1]*3, c = I[i+2]*3;
+    const ux = P_[b]-P_[a], uy = P_[b+1]-P_[a+1], uz = P_[b+2]-P_[a+2], vx = P_[c]-P_[a], vy = P_[c+1]-P_[a+1], vz = P_[c+2]-P_[a+2];
+    const nx = uy*vz-uz*vy, ny = uz*vx-ux*vz, nz = ux*vy-uy*vx;
+    for (const k of [a,b,c]) { N[k] += nx; N[k+1] += ny; N[k+2] += nz; }
+  }
+  for (let i = 0; i < N.length; i += 3) { const l = (Math.hypot(N[i],N[i+1],N[i+2])||1)*(flip?-1:1); N[i] /= l; N[i+1] /= l; N[i+2] /= l; }
+  }
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const pb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, pb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(P_), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+  const nb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, nb); gl.bufferData(gl.ARRAY_BUFFER, N, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
+  const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(I), gl.STATIC_DRAW);
+  gl.bindVertexArray(null);
+  return {vao, n: I.length};
+}
+let headM, eyeM, bodyM;
+
+// ---------------------------------------------------------------- eyelashes & eyebrows (short strands on the face)
+function buildFuzz() {
+  seed = 9001;
+  const V = [];   // per vertex: pos(3), tangent(3), t, kind (0 lash, 1 brow)
+  const push = (pts, kind) => { for (let k = 0; k < pts.length-1; k++) for (const m of [k, k+1]) {
+    const a = pts[Math.max(0,m-1)], b = pts[Math.min(pts.length-1,m+1)], tg = [b[0]-a[0], b[1]-a[1], b[2]-a[2]], l = Math.hypot(...tg)||1;
+    V.push(...pts[m], tg[0]/l, tg[1]/l, tg[2]/l, m/(pts.length-1), kind); } };
+  const norm = v => { const l = Math.hypot(...v)||1; return v.map(x => x/l); };
+  for (const sx of [-1, 1]) {
+    // lashes along both lid edges: curl up and out, longest at the outer third
+    for (const [cnt, upper] of [[95, true], [30, false]]) for (let k = 0; k < cnt; k++) {
+      const u = (k + rnd()*0.8)/cnt, dx = -0.112 + 0.226*u, edge = upper ? lidUp(dx) : lidLo(dx);
+      if (upper ? edge - lidLo(dx) < 0.006 : lidUp(dx) - edge < 0.006) continue;
+      const lx = dx, ly = edge + (upper ? 0.002 : -0.002);
+      const lz = Math.sqrt(Math.max(0, LID_R*LID_R - lx*lx - ly*ly)) + 0.001;
+      const p0 = [sx*(EX+lx), EY+ly, EZ+lz], n = norm([sx*lx, ly, lz]);
+      const prof = upper ? 0.028 + 0.05*Math.sin(Math.PI*Math.min(1, (u+0.15)/1.05))*(0.7+0.3*u) : 0.007 + 0.011*Math.sin(Math.PI*u);
+      const L = prof*(0.75 + 0.5*rnd()), out = sx*(0.25 + 0.9*Math.max(0, u-0.45))*(upper ? 1 : 0.6);
+      let p = p0.slice(), dir = norm([n[0]*0.8 + out, upper ? 0.35 : -0.55, n[2]*0.8]); const pts = [p.slice()];
+      for (let j = 1; j <= 5; j++) {
+        const curl = upper ? 0.32 : -0.15;   // curve upward (lower lashes droop)
+        dir = norm([dir[0], dir[1] + curl*0.35, dir[2] - Math.abs(curl)*0.12]);
+        p = p.map((v,i) => v + dir[i]*L/5); pts.push(p.slice());
+      }
+      push(pts, 0);
+    }
+    // eyebrows: short hairs lying on the skin, pointing up at the head of the brow and outward along the tail
+    for (let k = 0; k < 520; k++) {
+      const t = Math.pow(rnd(), 0.9), X = 0.075 + 0.345*t, yb = 0.218 + 0.05*Math.sin(t*2.7) - 0.018*t, w = 0.03*(1 - 0.6*t);
+      const v = (rnd()*2 - 1), Y = yb + v*w*(0.9 - 0.3*Math.abs(v));
+      const q = projectToSurface([sx*X, Y, 0.9], 0.003); sdfSample(q[0], q[1], q[2]); const n = [sNx, sNy, sNz];
+      const slope = 0.05*2.7*Math.cos(t*2.7) - 0.018;
+      let d2 = [0.3, 1]; const k2 = Math.min(1, t/0.3); d2 = norm([d2[0]*(1-k2) + 1*k2, d2[1]*(1-k2) + (slope*2.5 - 0.1*v)*k2]);
+      let dir = [sx*d2[0], d2[1], 0]; const dn = dir[0]*n[0]+dir[1]*n[1]+dir[2]*n[2];
+      dir = norm(dir.map((x,i) => x - n[i]*dn + n[i]*0.18));
+      const L = (0.035 + 0.025*rnd())*(1 - 0.35*t); let p = q.slice(); const pts = [p.slice()];
+      for (let j = 1; j <= 3; j++) { dir = norm(dir.map((x,i) => x - n[i]*0.12)); p = p.map((x,i) => x + dir[i]*L/3); pts.push(p.slice()); }
+      push(pts, 1);
+    }
+  }
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const bf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(V), gl.STATIC_DRAW);
+  [[0,3,0],[1,3,12],[2,1,24],[3,1,28]].forEach(([l,n,o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 32, o); });
+  gl.bindVertexArray(null);
+  return {vao, n: V.length/8};
+}
+const fuzzP = prog(`#version 300 es
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aTan; layout(location=2) in float aT; layout(location=3) in float aKind;
+uniform mat4 uVP; uniform mat3 uR; uniform vec3 uT;
+out vec3 vW; out vec3 vTan; out float vT; out float vKind;
+void main(){ vW=uR*aPos+uT; vTan=uR*aTan; vT=aT; vKind=aKind; gl_Position=uVP*vec4(vW,1.0); }`,
+`#version 300 es
+precision highp float;
+in vec3 vW; in vec3 vTan; in float vT; in float vKind; out vec4 o;
+uniform vec3 uKey, uCam, uHair;
+vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0); }
+void main(){
+  vec3 T=normalize(vTan), V=normalize(uCam-vW), H=normalize(uKey+V);
+  float TL=dot(T,uKey), TH=dot(T,H);
+  vec3 base=vKind<0.5 ? vec3(0.006,0.005,0.005) : mix(uHair,vec3(0.02,0.012,0.008),0.5)*0.85;
+  vec3 c=base*(sqrt(max(0.0,1.0-TL*TL))*1.8+0.35) + vec3(0.12)*pow(sqrt(max(0.0,1.0-TH*TH)),80.0);
+  float a=(vKind<0.5?0.95:0.8)*(1.0-smoothstep(0.55,1.0,vT)*0.85);
+  o=vec4(pow(aces(c),vec3(1.0/2.2)),a);
+}`);
+let fuzzM;
+
+// ---------------------------------------------------------------- hair GPU data
+const guideTex = gl.createTexture();
+let guideData;
+const densTex = gl.createTexture();
+gl.bindTexture(gl.TEXTURE_3D, densTex);
+gl.texImage3D(gl.TEXTURE_3D, 0, gl.R16F, GN[0], GN[1], GN[2], 0, gl.RED, gl.FLOAT, gw);
+for (const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_R,gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_3D, k, v);
+
+let sdfTex, bodyTex;
+function upload3D(Gd) {
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_3D, t);
+  gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA16F, Gd.n[0], Gd.n[1], Gd.n[2], 0, gl.RGBA, gl.FLOAT, Gd.data);
+  for (const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_R,gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_3D, k, v);
+  return t;
+}
+const hairVAO = gl.createVertexArray();
+const tBuf = gl.createBuffer(), instBuf = gl.createBuffer();
+let nChildren = 0;
+gl.bindVertexArray(hairVAO);
+gl.bindBuffer(gl.ARRAY_BUFFER, tBuf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(Array.from({length: RS+1}, (_, i) => i/RS)), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 1, gl.FLOAT, false, 0, 0);
+gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
+[[1,3,0],[2,3,12],[3,3,24],[4,4,36],[5,1,52]].forEach(([l,n,o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 56, o); gl.vertexAttribDivisor(l, 1); });
+gl.bindVertexArray(null);
+
+function allocGuideTex() {
+  guideData = new Float32Array(G*NP*4);
+  gl.bindTexture(gl.TEXTURE_2D, guideTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, NP, G, 0, gl.RGBA, gl.FLOAT, guideData);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+}
+function buildChildren() {
+  seed = 4242;
+  const n = P.density|0, data = new Float32Array(n*14);
+  let c = 0;
+  const gu = new Float32Array(G*3); roots.forEach((r,g) => { gu[g*3] = r.u[0]; gu[g*3+1] = r.u[1]; gu[g*3+2] = r.u[2]; });
+  while (c < n) {
+    const z = rnd()*1.6-0.6, a = rnd()*Math.PI*2, rr = Math.sqrt(1-z*z);
+    const rt = scalpRoot([Math.cos(a)*rr, z, Math.sin(a)*rr]); if (!rt || rt.polar > rt.mp - 0.03) continue;
+    const edge = clamp((rt.mp - rt.polar - 0.03)/0.16, 0, 1); if (rnd() > 0.25 + 0.75*edge) continue;
+    let b = [-1,-1,-1], bd = [1e9,1e9,1e9];
+    const cs = Math.abs(rt.q[0]) > 0.015 ? Math.sign(rt.q[0]) : (rnd() < 0.5 ? -1 : 1);   // never blend across the part
+    for (let g = 0; g < G; g++) {
+      if (side[g] !== cs) continue;
+      const dx = gu[g*3]-rt.u[0], dy = gu[g*3+1]-rt.u[1], dz = gu[g*3+2]-rt.u[2], d = dx*dx+dy*dy+dz*dz;
+      if (d < bd[2]) { if (d < bd[1]) { if (d < bd[0]) { bd = [d,bd[0],bd[1]]; b = [g,b[0],b[1]]; } else { bd = [bd[0],d,bd[1]]; b = [b[0],g,b[1]]; } } else { bd[2] = d; b[2] = g; } }
+    }
+    let w = bd.map(d => 1/(d+1e-5)); const ws = w[0]+w[1]+w[2]; w = w.map(v => v/ws);
+    const o = [0,1,2].map(i => rt.q[i] - (w[0]*roots[b[0]].q[i] + w[1]*roots[b[1]].q[i] + w[2]*roots[b[2]].q[i]) + rt.n[i]*0.004);
+    const k = c*14;
+    data.set([b[0],b[1],b[2], w[0],w[1],w[2], o[0],o[1],o[2], rnd(), 0.86+0.14*Math.pow(rnd(),0.5), 0.72+0.5*rnd()*(rnd()<0.08?1.6:1), rnd()<0.04?1:0, edge], k);
+    c++;
+  }
+  nChildren = n;
+  gl.bindBuffer(gl.ARRAY_BUFFER, instBuf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+}
+function uploadGuides() {
+  for (let k = 0, n = G*NP; k < n; k++) { guideData[k*4] = pos[k*3]; guideData[k*4+1] = pos[k*3+1]; guideData[k*4+2] = pos[k*3+2]; guideData[k*4+3] = segL[(k/NP)|0]*S; }
+  gl.bindTexture(gl.TEXTURE_2D, guideTex);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NP, G, gl.RGBA, gl.FLOAT, guideData);
+  gl.bindTexture(gl.TEXTURE_3D, densTex);
+  gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, GN[0], GN[1], GN[2], gl.RED, gl.FLOAT, gw);
+}
+
+// ---------------------------------------------------------------- camera & input
+const cam = {th: 0.75, ph: 0.2, dist: 12, tgt: [0, 0.35, 0], user: false};
+// keep the subject centred in the part of the screen the controls don't cover
+function framing() {
+  const ui = document.getElementById('ui'), hidden = document.body.classList.contains('min');
+  let sx = 0, sy = 0;
+  if (!hidden) {
+    const r = ui.getBoundingClientRect();
+    if (innerWidth <= 600) sy = (innerHeight - r.top) / innerHeight;          // bottom sheet
+    else sx = (innerWidth - r.left) / innerWidth;                             // side panel
+  }
+  return {sx, sy, visW: 1 - sx, visH: 1 - sy};
+}
+function fitDistance() { // whole bust + hair, with some air around it
+  const f = framing(), t = Math.tan(0.31), a = innerWidth/innerHeight;
+  return clamp(Math.max(7.2/(2*t*f.visH), 6.0/(2*t*a*f.visW)), 6, 30);
+}
+let dpr = 1, resScale = 1;   // resScale: adaptive render-resolution factor (see frame())
+function resize() { dpr = Math.max(1, Math.min(devicePixelRatio || 1, 2)*resScale); cv.width = innerWidth*dpr|0; cv.height = innerHeight*dpr|0; if (!cam.user) cam.dist = fitDistance(); }
+addEventListener('resize', resize); resize();
+const ptrs = new Map(); let mode = null, pinch = 0;
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('pointerdown', e => {
+  cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+  mode = ptrs.size > 1 ? 'two' : (e.button === 2 || e.shiftKey) ? 'move' : (e.ctrlKey || e.metaKey || e.altKey) ? 'turn' : 'orbit';
+  if (mode === 'two') { pinch = pdist(); grab = null; updateGrabTargets(); }
+  if (mode === 'orbit' && P.grab) {
+    const pk = pickHair(e.clientX, e.clientY);
+    if (pk) {
+      const sel = pk.sel.map(s => { const j = (s.g*NP+s.i)*3; return {...s, o: [pos[j], pos[j+1], pos[j+2]]}; });
+      const c = [0,1,2].map(k => sel.reduce((a,s) => a + s.o[k], 0)/sel.length);
+      grab = {sel, c, start: rayPlane(e.clientX, e.clientY, c), disp: [0,0,0]}; mode = 'hair';
+      cv.style.cursor = 'grabbing'; showRing(e.clientX, e.clientY, pk.R, true);
+    }
+  }
+});
+function pdist() { const v = [...ptrs.values()]; return Math.hypot(v[0][0]-v[1][0], v[0][1]-v[1][1]); }
+function camBasis() {
+  const e = [Math.sin(cam.th)*Math.cos(cam.ph), Math.sin(cam.ph), Math.cos(cam.th)*Math.cos(cam.ph)];
+  const r = [Math.cos(cam.th), 0, -Math.sin(cam.th)];
+  const u = [r[1]*e[2]-r[2]*e[1], r[2]*e[0]-r[0]*e[2], r[0]*e[1]-r[1]*e[0]].map(v => -v);
+  return {e, r, u};
+}
+function moveHead(dx, dy) {
+  const {r, u} = camBasis(), k = cam.dist*0.0016;
+  for (let i = 0; i < 3; i++) head.tgt[i] = clamp(head.tgt[i] + r[i]*dx*k - u[i]*dy*k, -2.5, 2.5);
+}
+const gaze = {m: null, p: null};   // eyes follow the cursor
+cv.addEventListener('pointermove', e => {
+  gaze.m = [e.clientX, e.clientY];
+  if (!ptrs.has(e.pointerId)) {   // hover: show that hair can be grabbed
+    if (e.pointerType === 'mouse' && P.grab) { const pk = pickHair(e.clientX, e.clientY); cv.style.cursor = pk ? 'grab' : ''; pk ? showRing(e.clientX, e.clientY, pk.R, false) : hideRing(); }
+    return;
+  }
+  const p = ptrs.get(e.pointerId), dx = e.clientX-p[0], dy = e.clientY-p[1];
+  if (mode === 'hair') {
+    const q = rayPlane(e.clientX, e.clientY, grab.c);
+    grab.disp = [q[0]-grab.start[0], q[1]-grab.start[1], q[2]-grab.start[2]];
+    const L = Math.hypot(...grab.disp), mx = P.length*0.7; if (L > mx) grab.disp = grab.disp.map(v => v*mx/L);
+    showRing(e.clientX, e.clientY, null, true); ptrs.set(e.pointerId, [e.clientX, e.clientY]); return;
+  }
+  ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+  if (mode === 'orbit') { cam.th -= dx*0.006; cam.ph = clamp(cam.ph + dy*0.005, -0.6, 1.2); }
+  else if (mode === 'move') moveHead(dx, dy);
+  else if (mode === 'turn') { head.atgt[0] = clamp(head.atgt[0] + dx*0.008, -1.4, 1.4); head.atgt[1] = clamp(head.atgt[1] + dy*0.006, -0.6, 0.6); }
+  else if (mode === 'two' && ptrs.size > 1) { moveHead(dx/2, dy/2); const d = pdist(); cam.dist = clamp(cam.dist*pinch/d, 2.2, 24); pinch = d; cam.user = true; }
+});
+const up = e => { ptrs.delete(e.pointerId); if (mode === 'hair') { grab = null; grabMap = null; cv.style.cursor = ''; hideRing(); } if (!ptrs.size) mode = null; else if (ptrs.size === 1) mode = 'orbit'; };
+cv.addEventListener('pointerleave', () => { gaze.m = null; if (mode !== 'hair') hideRing(); });
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('wheel', e => { e.preventDefault(); cam.dist = clamp(cam.dist*Math.exp(e.deltaY*0.001), 2.2, 24); cam.user = true; }, {passive: false});
+
+const ring = document.getElementById('ring');
+function showRing(x, y, R, active) { ring.style.display = 'block'; ring.style.left = x+'px'; ring.style.top = y+'px';
+  if (R) { ring.style.width = ring.style.height = (2*R)+'px'; } ring.classList.toggle('on', active); }
+function hideRing() { ring.style.display = 'none'; }
+// ---------------------------------------------------------------- UI
+const sw = document.getElementById('sw');
+sw.innerHTML = COLORS.map((c,i) => `<button aria-label="${c[0]}" title="${c[0]}" aria-pressed="${i===P.color}" style="background:${c[2]}" data-i="${i}"></button>`).join('');
+sw.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; P.color = +b.dataset.i; sw.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+const fmt = {length: v => (v*12).toFixed(0)+'cm', density: v => (v/1000).toFixed(0)+'k', lightA: v => (v*57.3).toFixed(0)+'°'};
+let rebuildT = 0;
+for (const id of ['length','wave','curl','density','lightA']) {
+  const el = document.getElementById(id), out = el.nextElementSibling;
+  const show = () => out.textContent = fmt[id] ? fmt[id](+el.value) : (+el.value).toFixed(2);
+  el.value = P[id]; show();
+  el.addEventListener('input', () => { P[id] = +el.value; show();
+    if (id === 'length') { clearTimeout(rebuildT); rebuildT = setTimeout(() => { buildGuides(); allocGuideTex(); buildChildren(); initHaircut(); }, 200); }
+    if (id === 'density') { clearTimeout(rebuildT); rebuildT = setTimeout(buildChildren, 150); } });
+}
+document.getElementById('hide').onclick = () => { document.body.classList.add('min'); if (!cam.user) cam.dist = fitDistance(); };
+document.getElementById('show').onclick = () => { document.body.classList.remove('min'); if (!cam.user) cam.dist = fitDistance(); };
+
+// ---------------------------------------------------------------- head animation
+function animateHead(dt, t) {
+  const off = [0,0,0], poff = [0,0,0];
+  headDisturbance(dt, off, poff);
+  if (P.idle) { off[0] += 0.14*Math.sin(t*0.45) + 0.05*Math.sin(t*1.1); off[1] += 0.05*Math.sin(t*0.33+1); off[2] += 0.03*Math.sin(t*0.6); }
+  head.anims = head.anims.filter(A => {
+    A.t += dt; const τ = A.t;
+    if (A.a === 'shake') { off[0] += 0.6*Math.sin(τ*2*Math.PI*2.3)*Math.exp(-1.4*τ); return τ < 3; }
+    if (A.a === 'nod') { off[1] += 0.38*Math.sin(τ*2*Math.PI*1.8)*Math.exp(-1.6*τ); return τ < 3; }
+    if (A.a === 'whip') { const k = τ < 0.25 ? 1 : Math.max(0, 1-(τ-0.25)/0.9); off[0] += A.dir*1.15*Math.sin(Math.min(1,τ/0.25)*Math.PI/2)*k; off[1] -= 0.25*Math.sin(Math.min(1,τ/0.25)*Math.PI)*(τ<0.25?1:0); return τ < 1.3; }
+    if (A.a === 'flinch') { const k = τ < 0.12 ? τ/0.12 : Math.exp(-(τ-0.12)/0.45); for (let i = 0; i < 3; i++) poff[i] += A.d[i]*k; off[0] += A.r*k; return τ < 2.5; }
+    if (A.a === 'jump') { if (τ < 0.7) poff[1] += 1.4*Math.sin(Math.PI*τ/0.7); return τ < 0.8; }
+    return false;
+  });
+  const ka = 700, ca = 2*Math.sqrt(ka), kp = 260, cp = 2*Math.sqrt(kp)*0.9;
+  for (let i = 0; i < 3; i++) {
+    head.avel[i] += (ka*(head.atgt[i]+off[i]-head.ang[i]) - ca*head.avel[i])*dt; head.ang[i] += head.avel[i]*dt;
+    head.vel[i] += (kp*(head.tgt[i]+poff[i]-head.pos[i]) - cp*head.vel[i])*dt; head.pos[i] += head.vel[i]*dt;
+  }
+  updateHeadXf();
+}
+
+// ================================================================ ROBOTIC HAIRCUT
+// Units: 1 scene unit (u) = 120 mm. "Local" = the head's own frame (y up, z out of the face); world = R_head·local + T_head.
+// Pipeline (CNC analogy): style spec L*(θ,φ) → coverage planner (toolpaths on the scalp manifold) → robot (IK + joint servo)
+// → clipper with motorised guard (lift-and-cut) → metrology (per-strand length error, coverage, tracking, safety events).
+const MM = 1/120, IN_MM = 120;
+const lerp = (a,b,t) => a+(b-a)*t;
+const V = {
+  add: (a,b) => [a[0]+b[0], a[1]+b[1], a[2]+b[2]], sub: (a,b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]],
+  mul: (a,s) => [a[0]*s, a[1]*s, a[2]*s], dot: (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2],
+  cross: (a,b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]],
+  len: a => Math.hypot(a[0], a[1], a[2]), nrm: a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0]/l, a[1]/l, a[2]/l]; },
+  lerp: (a,b,t) => [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t],
+};
+const mv3 = (R,v) => [R[0]*v[0]+R[1]*v[1]+R[2]*v[2], R[3]*v[0]+R[4]*v[1]+R[5]*v[2], R[6]*v[0]+R[7]*v[1]+R[8]*v[2]];
+const mtv3 = (R,v) => [R[0]*v[0]+R[3]*v[1]+R[6]*v[2], R[1]*v[0]+R[4]*v[1]+R[7]*v[2], R[2]*v[0]+R[5]*v[1]+R[8]*v[2]];
+const colOf = (R,k) => [R[k], R[3+k], R[6+k]];
+const fromCols = (x,y,z) => [x[0],y[0],z[0], x[1],y[1],z[1], x[2],y[2],z[2]];
+const toWorld = (R,T,v) => V.add(mv3(R,v), T), toLocal = (R,T,v) => mtv3(R, V.sub(v,T));
+function rotAxis(a, t) { const c = Math.cos(t), s = Math.sin(t), C = 1-c, [x,y,z] = a;
+  return [c+x*x*C, x*y*C-z*s, x*z*C+y*s,  y*x*C+z*s, c+y*y*C, y*z*C-x*s,  z*x*C-y*s, z*y*C+x*s, c+z*z*C]; }
+function gauss() { let u = 0, v = 0; while (u === 0) u = Math.random(); while (v === 0) v = Math.random(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); }
+function ortho(x, z) { z = V.nrm(z); let xx = V.sub(x, V.mul(z, V.dot(x, z))); if (V.len(xx) < 1e-6) xx = Math.abs(z[1]) < 0.9 ? V.cross([0,1,0], z) : V.cross([1,0,0], z); return [V.nrm(xx), z]; }
+
+// ---------------------------------------------------------------- settings
+const HC = {style: 2, pattern: 0, rough: true, speed: 50, overlap: 0.3, robot: 'arm', dof: 6,
+  motion: 2, latency: 100, predict: true, imu: true, retractInn: true, flinches: false, dSlow: 40, dStop: 8, Fmax: 8, Fd: 1.5};
+const W_BLADE = 46*MM;        // clipper blade width
+const COMB_D = 7*MM;          // half-depth of the guard teeth along the stroke (where hair is lifted and cut)
+const GUARD_RATE = 20;        // motorised guard actuator speed, mm/s
+const TOOL_L0 = 0.62;         // flange → blade along the tool axis (74 mm); the guard adds its length g beyond the blade
+const K_SCALP = 0.8, C_SCALP = 0.02;   // scalp contact: N/mm, N·s/mm (soft tissue over bone)
+
+// ---------------------------------------------------------------- style: target length field L*(θ, φ) on the scalp
+// e = normalised distance from the hairline (0) to the crown (1)
+const STYLES = [
+  ['Buzz',     e => 12],
+  ['Crew',     e => lerp(6, 10 + 20*sstep(0.35, 0.62, e), sstep(0.0, 0.12, e))],
+  ['Fade',     e => 3 + 27*sstep(0.04, 0.62, e)],
+  ['Undercut', e => 6 + 29*sstep(0.45, 0.53, e)],
+];
+const targetMM = (th, ph) => STYLES[HC.style][1](clamp(1 - th/maxPolar(ph), 0, 1));
+const dirTP = (th, ph) => [Math.sin(th)*Math.sin(ph), Math.cos(th), Math.sin(th)*Math.cos(ph)];
+function skinAt(u) { const q = projectToSurface([CR[0]+u[0]*CRR[0], CR[1]+u[1]*CRR[1], CR[2]+u[2]*CRR[2]], 0);
+  sdfSample(q[0], q[1], q[2]); return {q, n: [sNx, sNy, sNz]}; }
+const dirOf = pl => V.nrm([(pl[0]-CR[0])/CRR[0], (pl[1]-CR[1])/CRR[1], (pl[2]-CR[2])/CRR[2]]);
+const thph = pl => { const u = dirOf(pl); return [Math.acos(clamp(u[1], -1, 1)), Math.atan2(u[0], u[2])]; };
+
+// keep-out zones (head local): the tool must stay clear of the eyes, ears and face
+const KEEPOUT = [
+  {c: [-EX, EY, EZ+0.02], r: [0.16, 0.13, 0.12], name: 'eye'}, {c: [EX, EY, EZ+0.02], r: [0.16, 0.13, 0.12], name: 'eye'},
+  {c: [-0.66, -0.08, -0.08], r: [0.09, 0.26, 0.17], name: 'ear'}, {c: [0.66, -0.08, -0.08], r: [0.09, 0.26, 0.17], name: 'ear'},
+  {c: [0, -0.38, 0.6], r: [0.42, 0.42, 0.36], name: 'face'},
+];
+function keepout(pl) { let d = 1e9, nm = '';
+  for (const k of KEEPOUT) { const v = sdE(pl[0], pl[1], pl[2], k.c[0], k.c[1], k.c[2], k.r[0], k.r[1], k.r[2]); if (v < d) { d = v; nm = k.name; } }
+  return [d, nm]; }
+
+// ---------------------------------------------------------------- per-strand cut state
+let kG = new Float32Array(0), margin0, elig, cov, capId, capOk, grain, Ltgt, L0;
+// bending: a cantilevered hair deflects δ/L = ρgA·L³/(8EI) ≈ 1000·L³ (L in m; E≈4 GPa, r≈40 µm),
+// so short hair stands up and long hair droops; extra shape-matching stiffness follows the same L³ law
+const stiffFor = L => 0.9/(1 + 6000*Math.pow(L*0.12, 3));
+function initCutState() {
+  kG = new Float32Array(G); margin0 = margin.slice(); elig = new Uint8Array(G); cov = new Uint8Array(G);
+  capId = new Int32Array(G).fill(-1); capOk = new Uint8Array(G); grain = new Float32Array(G*3); Ltgt = new Float32Array(G); L0 = new Float32Array(G);
+  for (let g = 0; g < G; g++) {
+    kG[g] = stiffFor(segL[g]*S); L0[g] = segL[g]*S;
+    const r = roots[g], b = g*NP*3, n = r.n;
+    let t = [rest[b+3]-rest[b], rest[b+4]-rest[b+1], rest[b+5]-rest[b+2]]; t = V.nrm(V.sub(t, V.mul(n, V.dot(t, n))));
+    grain.set(t, g*3);
+    Ltgt[g] = targetMM(r.polar, Math.atan2(r.u[0], r.u[2]));
+  }
+}
+function cutGuide(g, Ln) {
+  const b = g*NP, Lold = segL[g]*S;
+  const cum = new Float32Array(NP);
+  for (let i = 1; i < NP; i++) { const j = (b+i)*3; cum[i] = cum[i-1] + Math.hypot(pos[j]-pos[j-3], pos[j+1]-pos[j-2], pos[j+2]-pos[j-1]); }
+  const sN = Ln/Lold*cum[NP-1];
+  const at = (arr, s) => { let i = 1; while (i < NP-1 && cum[i] < s) i++; const t = clamp((s-cum[i-1])/Math.max(1e-9, cum[i]-cum[i-1]), 0, 1), j = (b+i)*3;
+    return [lerp(arr[j-3], arr[j], t), lerp(arr[j-2], arr[j+1], t), lerp(arr[j-1], arr[j+2], t)]; };
+  // the part beyond the cut falls as clippings
+  const tail = [at(pos, sN)]; for (let i = 1; i < NP; i++) if (cum[i] > sN) { const j = (b+i)*3; tail.push([pos[j], pos[j+1], pos[j+2]]); }
+  const tv = at(vel, Math.min(cum[NP-1], sN + 0.5*(cum[NP-1]-sN)));
+  const np = new Float32Array(NP*3), nv = new Float32Array(NP*3);
+  for (let i = 0; i < NP; i++) { const s = sN*i/S, p = at(pos, s), v = at(vel, s); np.set(p, i*3); nv.set(v, i*3); }
+  pos.set(np, b*3); prd.set(np, b*3); vel.set(nv, b*3);
+  segL[g] = Ln/S;
+  // new rest shape: a straight cantilever leaving the follicle ~55° from the skin normal, leaning along the grain
+  const r = roots[g], n = r.n, t = [grain[g*3], grain[g*3+1], grain[g*3+2]], a = 55*Math.PI/180;
+  const d = V.nrm(V.add(V.mul(n, Math.cos(a)), V.mul(t, Math.sin(a)))), r0 = [rest[b*3], rest[b*3+1], rest[b*3+2]];
+  for (let i = 1; i < NP; i++) rest.set(V.add(r0, V.mul(d, i*Ln/S)), (b+i)*3);
+  margin[g] = Math.min(margin0[g], 0.3*Ln + 0.003);
+  kG[g] = stiffFor(Ln);
+  if (tail.length > 1) spawnClipping(tail, tv);
+}
+
+// ---------------------------------------------------------------- clippings (falling cut hair)
+const FR_MAX = 4000, FR_N = 4;
+const frX = new Float32Array(FR_MAX*FR_N*3), frX0 = new Float32Array(FR_MAX*FR_N*3), frLen = new Float32Array(FR_MAX), frOn = new Uint8Array(FR_MAX), frSleep = new Uint8Array(FR_MAX);
+let frHead = 0;
+function spawnClipping(pts, v0) {
+  const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i-1] + V.len(V.sub(pts[i], pts[i-1])));
+  const tot = cum[cum.length-1]; if (tot < 0.004) return;
+  const pieces = Math.min(4, Math.ceil(tot/0.35));
+  const at = s => { let i = 1; while (i < pts.length-1 && cum[i] < s) i++; return V.lerp(pts[i-1], pts[i], clamp((s-cum[i-1])/Math.max(1e-9, cum[i]-cum[i-1]), 0, 1)); };
+  for (let pc = 0; pc < pieces; pc++) for (let copy = 0; copy < 2; copy++) {
+    const k = frHead; frHead = (frHead+1) % FR_MAX; frOn[k] = 1; frSleep[k] = 0;
+    const s0 = tot*pc/pieces, s1 = tot*(pc+1)/pieces, off = [(Math.random()-0.5)*0.03, (Math.random()-0.5)*0.03, (Math.random()-0.5)*0.03];
+    const v = V.add(v0, [(Math.random()-0.5)*0.6, Math.random()*0.3, (Math.random()-0.5)*0.6]);
+    frLen[k] = (s1-s0)/(FR_N-1);
+    for (let i = 0; i < FR_N; i++) { const p = V.add(at(lerp(s0, s1, i/(FR_N-1))), off), o = (k*FR_N+i)*3;
+      frX.set(p, o); frX0.set(V.sub(p, V.mul(v, 1/120)), o); }
+  }
+}
+function fragStep(h) {
+  const kd = 18, e = Math.exp(-kd*h), gy = -GRAV, R = head.R, T = head.T, B = head.pos;
+  for (let k = 0; k < FR_MAX; k++) { if (!frOn[k] || frSleep[k]) continue;
+    let moving = 0;
+    for (let i = 0; i < FR_N; i++) { const o = (k*FR_N+i)*3;
+      for (let a = 0; a < 3; a++) { let v = (frX[o+a]-frX0[o+a])/h; v = v*e + (a === 1 ? gy*(1-e)/kd : 0); frX0[o+a] = frX[o+a]; frX[o+a] += v*h; }
+      moving += Math.abs(frX[o+1]-frX0[o+1]);
+    }
+    for (let it = 0; it < 2; it++) for (let i = 1; i < FR_N; i++) { const o = (k*FR_N+i)*3, p = o-3;
+      const dx = frX[o]-frX[p], dy = frX[o+1]-frX[p+1], dz = frX[o+2]-frX[p+2], l = Math.hypot(dx, dy, dz) || 1e-9, c = (l-frLen[k])/l*0.5;
+      frX[o] -= dx*c; frX[o+1] -= dy*c; frX[o+2] -= dz*c; frX[p] += dx*c; frX[p+1] += dy*c; frX[p+2] += dz*c; }
+    let contact = false;
+    for (let i = 0; i < FR_N; i++) { const o = (k*FR_N+i)*3, x = frX[o], y = frX[o+1], z = frX[o+2];
+      if (y < -4.6) { frOn[k] = 0; break; }
+      const lx = x-T[0], ly = y-T[1], lz = z-T[2];
+      if (lx*lx+ly*ly+lz*lz < 1.6) {   // head
+        const l = mtv3(R, [lx, ly, lz]);
+        if (sdfSample(l[0], l[1], l[2]) && sD < 0.006) { const n = mv3(R, [sNx, sNy, sNz]), k2 = 0.006-sD;
+          frX[o] += n[0]*k2; frX[o+1] += n[1]*k2; frX[o+2] += n[2]*k2; contact = true; } }
+      if (y < -1.0 && gridSample(BG, x-B[0], y-B[1], z-B[2]) && sD < 0.006) { const k2 = 0.006-sD;
+        frX[o] += sNx*k2; frX[o+1] += sNy*k2; frX[o+2] += sNz*k2; contact = true; }
+      if (contact) for (let a = 0; a < 3; a++) frX0[o+a] = lerp(frX0[o+a], frX[o+a], 0.7);   // friction
+    }
+    if (contact && moving < 2e-5) frSleep[k] = 1;
+  }
+}
+
+// ---------------------------------------------------------------- robots (generic serial chains: revolute R / prismatic P)
+// Both families keep their first axis vertical through the head centre, so a meridian stroke lies in one arm plane.
+// 5-DOF variants drop the azimuthal wrist tilt (3T + 2R: position, tilt in the meridian plane, blade roll).
+const ROBOTS = {
+  arm: {name: 'Overhead arm', base: [0, 4.0, -0.06], toolDir: [0, -1, 0], toolR: [1,0,0, 0,0,-1, 0,1,0],
+    rad: [0.24, 0.21, 0.17, 0.13, 0.11, 0.1],
+    joints: [
+      {t: 'R', ax: [0,1,0], off: [0,0,0],     lim: [-6.3, 6.3], v: 1.3, a: 5,  name: 'J1 base yaw'},
+      {t: 'R', ax: [0,0,1], off: [0,-0.45,0], lim: [-0.5, 3.1], v: 1.3, a: 5,  name: 'J2 shoulder'},
+      {t: 'R', ax: [0,0,1], off: [0,-2.8,0],  lim: [-3.0, -0.05], v: 1.8, a: 6, name: 'J3 elbow'},   // elbow bends outward only
+      {t: 'R', ax: [0,0,1], off: [0,-2.7,0],  lim: [-3.0, 3.0], v: 2.4, a: 8,  name: 'J4 wrist pitch'},
+      {t: 'R', ax: [1,0,0], off: [0,-0.25,0], lim: [-2.2, 2.2], v: 2.4, a: 8,  name: 'J5 wrist tilt', six: true},
+      {t: 'R', ax: [0,1,0], off: [0,-0.25,0], lim: [-6.3, 6.3], v: 3.0, a: 10, name: 'J6 blade roll'},
+    ]},
+  ring: {name: 'Ring gantry', base: [0, 3.0, -0.06], toolDir: [-1, 0, 0], toolR: [0,0,-1, 0,1,0, 1,0,0], ringR: 2.4,
+    joints: [
+      {t: 'R', ax: [0,1,0],  off: [0,0,0],     lim: [-50, 50],   v: 1.2, a: 4,  name: 'θ ring'},
+      {t: 'P', ax: [0,-1,0], off: [2.4,0,0],   lim: [0, 4.6],    v: 0.9, a: 4,  name: 'z carriage'},
+      {t: 'P', ax: [-1,0,0], off: [0,0,0],     lim: [-0.2, 2.4], v: 0.9, a: 4,  name: 'r radial'},
+      {t: 'R', ax: [0,0,1],  off: [0,0,0],     lim: [-0.8, 2.2], v: 2.4, a: 8,  name: 'Pitch'},
+      {t: 'R', ax: [0,1,0],  off: [-0.15,0,0], lim: [-1.3, 1.3], v: 2.4, a: 8,  name: 'Tilt', six: true},
+      {t: 'R', ax: [1,0,0],  off: [-0.12,0,0], lim: [-6.3, 6.3], v: 3.0, a: 10, name: 'Blade roll'},
+    ]},
+};
+function makeRobot(kind, dof) {
+  const D = ROBOTS[kind], J = []; let carry = [0,0,0];
+  for (const j of D.joints) { if (j.six && dof < 6) { carry = V.add(carry, j.off); continue; } J.push({...j, off: V.add(carry, j.off)}); carry = [0,0,0]; }
+  return {kind, dof, D, J, n: J.length, base: D.base, q: new Float64Array(J.length), qd: new Float64Array(J.length), g: 20*MM, f: null};
+}
+function fk(rb, q) {
+  let R = [1,0,0, 0,1,0, 0,0,1], p = rb.base.slice(); const O = [], A = [];
+  for (let i = 0; i < rb.n; i++) { const j = rb.J[i];
+    p = V.add(p, mv3(R, j.off)); const a = mv3(R, j.ax); O.push(p); A.push(a);
+    if (j.t === 'R') R = mul3(R, rotAxis(j.ax, q[i])); else p = V.add(p, V.mul(a, q[i])); }
+  const tcp = V.add(p, V.mul(mv3(R, rb.D.toolDir), TOOL_L0 + rb.g));
+  return {O, A, fl: p, Rf: R, p: tcp, R: mul3(R, rb.D.toolR)};
+}
+function solveN(M, b) { const n = b.length;
+  for (let c = 0; c < n; c++) { let piv = c; for (let r = c+1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[piv][c])) piv = r;
+    [M[c], M[piv]] = [M[piv], M[c]]; [b[c], b[piv]] = [b[piv], b[c]];
+    const d = M[c][c] || 1e-12; for (let r = c+1; r < n; r++) { const k = M[r][c]/d; if (!k) continue; for (let cc = c; cc < n; cc++) M[r][cc] -= k*M[c][cc]; b[r] -= k*b[c]; } }
+  const x = new Array(n).fill(0);
+  for (let r = n-1; r >= 0; r--) { let s = b[r]; for (let c = r+1; c < n; c++) s -= M[r][c]*x[c]; x[r] = s/(M[r][r] || 1e-12); }
+  return x; }
+// weighted damped least squares: (JᵀWJ + λ²I)·q̇ = JᵀW·(ẋ_ff + K·e). For 5 joints the 6-D task is solved in the
+// least-squares sense with position weighted above orientation (the blade tilt that cannot be reached is given up first).
+function ikRate(rb, f, pd, Rd, vff, Kp, Ko, pw = 1) {
+  const n = rb.n, ep = V.sub(pd, f.p); let eo = [0,0,0];
+  for (let k = 0; k < 3; k++) eo = V.add(eo, V.cross(colOf(f.R, k), colOf(Rd, k)));
+  eo = V.mul(eo, 0.5);
+  const wo = rb.dof === 6 ? 0.5 : 0.25, W = [1,1,1, wo,wo,wo];
+  const t = [vff[0]+Kp*ep[0], vff[1]+Kp*ep[1], vff[2]+Kp*ep[2], Ko*eo[0], Ko*eo[1], Ko*eo[2]];
+  const J = [];
+  for (let i = 0; i < n; i++) { const a = f.A[i]; J.push(rb.J[i].t === 'R' ? [...V.cross(a, V.sub(f.p, f.O[i])), ...a] : [...a, 0, 0, 0]); }
+  const M = [], b = [];
+  for (let i = 0; i < n; i++) { const row = new Array(n); let s = 0;
+    for (let k = 0; k < 6; k++) s += J[i][k]*W[k]*t[k];
+    for (let j = 0; j < n; j++) { let m = 0; for (let k = 0; k < 6; k++) m += J[i][k]*W[k]*J[j][k]; row[j] = m; }
+    row[i] += 4e-4; M.push(row); b.push(s); }
+  // posture: the first (vertical) axis follows the tool's azimuth, so the arm plane / ring carriage stays on the tool's side
+  const dx = pd[0]-rb.base[0], dz = pd[2]-rb.base[2], hr = Math.hypot(dx, dz);
+  if (hr > 0.05) { let q1 = Math.atan2(-dz, dx); q1 = rb.q[0] + Math.atan2(Math.sin(q1 - rb.q[0]), Math.cos(q1 - rb.q[0]));
+    const w = 0.4*pw*Math.min(1, hr/0.6); M[0][0] += w; b[0] += w*Kp*0.5*(q1 - rb.q[0]); }
+  return {dq: solveN(M, b), ep, eo};
+}
+function ikSolve(rb, pd, Rd, iters) {
+  const dx = pd[0]-rb.base[0], dz = pd[2]-rb.base[2]; if (Math.hypot(dx, dz) > 0.05) rb.q[0] = Math.atan2(-dz, dx);   // first axis faces the target
+  for (let it = 0; it < iters; it++) { const f = fk(rb, rb.q), {dq} = ikRate(rb, f, pd, Rd, [0,0,0], 1, 1, 8);
+    for (let i = 0; i < rb.n; i++) rb.q[i] = clamp(rb.q[i] + clamp(dq[i], -0.3, 0.3), rb.J[i].lim[0], rb.J[i].lim[1]); }
+  rb.qd.fill(0); rb.f = fk(rb, rb.q);
+}
+// joint servo: commanded rates scaled uniformly into the velocity limits, then acceleration-limited (no jerk spikes)
+function servo(rb, dq, h) {
+  let s = 1; for (let i = 0; i < rb.n; i++) if (Math.abs(dq[i]) > rb.J[i].v) s = Math.min(s, rb.J[i].v/Math.abs(dq[i]));
+  for (let i = 0; i < rb.n; i++) { const j = rb.J[i], a = j.a*h;
+    rb.qd[i] += clamp(dq[i]*s - rb.qd[i], -a, a); rb.q[i] += rb.qd[i]*h;
+    if (rb.q[i] < j.lim[0]) { rb.q[i] = j.lim[0]; rb.qd[i] = Math.max(0, rb.qd[i]); }
+    if (rb.q[i] > j.lim[1]) { rb.q[i] = j.lim[1]; rb.qd[i] = Math.min(0, rb.qd[i]); } }
+}
+
+// ---------------------------------------------------------------- toolpath segments (head-local poses: p, x = blade, z = approach)
+function mkSeg(pts, kind, v) { const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i-1] + V.len(V.sub(pts[i].p, pts[i-1].p)));
+  return {pts, cum, len: cum[cum.length-1], kind, v}; }
+function segAt(sg, s) {
+  if (sg.base) return segAt(sg.base, s + sg.s0);
+  const c = sg.cum, P_ = sg.pts; s = clamp(s, 0, sg.len);
+  let lo = 0, hi = c.length-1; while (hi - lo > 1) { const m = (lo+hi) >> 1; if (c[m] <= s) lo = m; else hi = m; }
+  const a = P_[lo], b = P_[Math.min(hi, P_.length-1)], t = clamp((s - c[lo])/Math.max(1e-9, c[hi]-c[lo]), 0, 1);
+  const [x, z] = ortho(V.lerp(a.x, b.x, t), V.lerp(a.z, b.z, t));
+  return {p: V.lerp(a.p, b.p, t), x, z, g: a.g !== undefined ? lerp(a.g, b.g, t) : undefined,
+    vmax: Math.min(a.vmax ?? 9, b.vmax ?? 9, sg.v ?? 9), th: a.th, ph: a.ph};
+}
+const sliceSeg = (sg, s0) => ({base: sg.base || sg, s0: (sg.s0 || 0) + s0, len: sg.len - s0, kind: sg.kind, v: sg.v});
+const lineSeg = (A, B, kind, v) => { const n = Math.max(2, Math.ceil(V.len(V.sub(B.p, A.p))/0.02));
+  return mkSeg(Array.from({length: n+1}, (_, i) => ({p: V.lerp(A.p, B.p, i/n), x: V.lerp(A.x, B.x, i/n), z: V.lerp(A.z, B.z, i/n)})), kind, v); };
+const SO = 0.45;   // transit standoff from the scalp (54 mm)
+const Q1_WIN = {arm: [-1.5*Math.PI - 0.5, 0.5*Math.PI + 0.5], ring: [-1e9, 1e9]};   // working window of the first axis
+function shellPose(u, x) { const s = skinAt(u), z = V.mul(s.n, -1), [xx] = ortho(x, z); return {p: V.add(s.q, V.mul(s.n, SO)), x: xx, z}; }
+function transitSeg(A, B) {
+  const d = V.len(V.sub(B.p, A.p));
+  if (d < 0.6) { const n = V.nrm(V.mul(V.add(A.z, B.z), -0.5)), mid = {p: V.add(V.lerp(A.p, B.p, 0.5), V.mul(n, 0.1)), x: V.lerp(A.x, B.x, 0.5), z: V.lerp(A.z, B.z, 0.5)};
+    const s1 = lineSeg(A, mid, 'transit', 0.9), s2 = lineSeg(mid, B, 'transit', 0.9); return mkSeg([...s1.pts, ...s2.pts.slice(1)], 'transit', 0.9); }
+  // stand off from the scalp and travel round the head in (θ, φ), staying above the hairline (never across the face)
+  const [tA, pA] = thph(A.p), [tB, pB] = thph(B.p); let dP = Math.atan2(Math.sin(pB - pA), Math.cos(pB - pA));
+  // go round the side that keeps the first (vertical) axis inside its window: q1 ≈ φ − π/2, so Δq1 = Δφ
+  if (RB) { const [lo, hi] = Q1_WIN[RB.kind], q1 = RB.q[0]; if (q1 + dP < lo || q1 + dP > hi) dP -= 2*Math.PI*Math.sign(dP); }
+  const n = Math.max(4, Math.ceil(Math.hypot(tB - tA, dP*Math.max(Math.sin(tA), Math.sin(tB)))/0.035)), pts = [A];
+  for (let i = 0; i <= n; i++) { const t = i/n, ph = pA + dP*t, tl = lerp(tA, tB, t), cap = Math.min(tl, 0.8*maxPolar(ph)), th = tl + (cap - tl)*Math.sqrt(Math.sin(Math.PI*t));
+    pts.push(shellPose(dirTP(Math.max(0.02, th), ph), V.lerp(A.x, B.x, t))); }
+  pts.push(B);
+  return mkSeg(pts, 'transit', 0.9);
+}
+
+// ---------------------------------------------------------------- coverage planner
+let plan = null;
+function clearMM(p, x, z) { let d = 1e9;
+  for (const q of [p, V.add(p, V.mul(x, W_BLADE/2)), V.sub(p, V.mul(x, W_BLADE/2)), V.sub(p, V.mul(z, 0.3)), V.sub(p, V.mul(z, 0.7)), V.sub(p, V.mul(z, 1.2))]) d = Math.min(d, keepout(q)[0]);
+  return d*IN_MM; }
+function curvesFor() {
+  const wEff = W_BLADE*(1 - HC.overlap), curves = [];
+  if (HC.pattern < 2) {   // meridians: right side front → back, then left side front → back; raster alternates direction
+    const nM = Math.max(8, Math.ceil(2*Math.PI*0.8/wEff)), phs = Array.from({length: nM}, (_, k) => -Math.PI + (k + 0.5)*2*Math.PI/nM);
+    const order = [...phs.filter(p => p >= 0).sort((a,b) => a-b), ...phs.filter(p => p < 0).sort((a,b) => b-a)];
+    order.forEach((ph, k) => { const th0 = maxPolar(ph) - 0.03, th1 = 0.1, n = Math.ceil((th0 - th1)/0.022);
+      const c = Array.from({length: n+1}, (_, i) => [lerp(th0, th1, i/n), ph]); if (HC.pattern === 1 && k % 2) c.reverse(); curves.push(c); });
+  } else {                // contours: rings at a constant normalised distance from the hairline, alternating direction
+    const de = wEff/(0.82*maxPolar(Math.PI));
+    for (let e = 0.035, k = 0; e < 0.86; e += de, k++) { const nS = Math.max(24, Math.ceil(160*(1-e))), c = [];
+      for (let i = 0; i <= nS; i++) { const ph = Math.PI - 2*Math.PI*i/nS; c.push([maxPolar(ph)*(1-e), ph]); }
+      if (k % 2) c.reverse(); curves.push(c); }
+  }
+  return curves;
+}
+function strokesFor(offMM) {
+  const out = [];
+  for (const c of curvesFor()) {
+    const S_ = c.map(([th, ph]) => { const s = skinAt(dirTP(th, ph)); return {th, ph, q: s.q, n: s.n}; });
+    const pts = S_.map((s, i) => {
+      const a = S_[Math.max(0, i-1)].q, b = S_[Math.min(S_.length-1, i+1)].q, dir = V.nrm(V.sub(b, a));
+      const z = V.mul(s.n, -1), x = V.nrm(V.cross(s.n, dir));
+      // guard = longest target under the 46 mm blade (no over-cutting: L ≥ L* − ε); overlap trims the rest
+      let gmax = targetMM(s.th, s.ph);
+      for (const k of [-0.5, -0.25, 0.25, 0.5]) { const [t2, p2] = thph(V.add(s.q, V.mul(x, k*W_BLADE))); gmax = Math.max(gmax, targetMM(t2, p2)); }
+      return {p: s.q, n: s.n, x, z, th: s.th, ph: s.ph, g: clamp(gmax + offMM, 1, 45)};
+    });
+    // split where the tool would come too close to a keep-out zone
+    let run = [];
+    const flush = () => { if (run.length >= 6) out.push(run); run = []; };
+    for (const p of pts) { if (clearMM(p.p, p.x, p.z) >= HC.dStop + 14) run.push(p); else flush(); }
+    flush();
+  }
+  // speed limit from the guard actuator: |dg/ds|·v ≤ guard rate
+  return out.map(pts => { for (let i = 0; i < pts.length; i++) { const a = pts[Math.max(0, i-1)], b = pts[Math.min(pts.length-1, i+1)];
+      const ds = V.len(V.sub(b.p, a.p)) || 1e-6, dg = Math.abs(b.g - a.g)/ds; pts[i].vmax = dg > 1e-6 ? 0.8*GUARD_RATE*MM/(dg*MM) : 9;
+      // the first (vertical) axis turns at ≤ 1 rad/s: azimuthal speed ≤ ω·r, with r the distance from that axis
+      const az = Math.abs(V.dot(V.sub(b.p, a.p), V.nrm(V.cross([0,1,0], [pts[i].p[0], 0, pts[i].p[2] + 0.06]))))/ds, r = Math.hypot(pts[i].p[0], pts[i].p[2] + 0.06);
+      if (az > 0.2) pts[i].vmax = Math.min(pts[i].vmax, 0.8*r/az); }
+    return {pts, seg: mkSeg(pts, 'cut')}; });
+}
+function makePlan() {
+  const passes = [];
+  if (HC.rough) passes.push({name: 'Roughing', off: 8});
+  passes.push({name: 'Finishing', off: 0});
+  passes.forEach(p => p.strokes = strokesFor(p.off));
+  // eligible strands: roots that a finishing-pass footprint passes over (the rest is left for manual detailing)
+  const fin = passes[passes.length-1].strokes;
+  elig.fill(0);
+  for (const st of fin) for (const p of st.pts) {
+    const y = V.cross(p.z, p.x);
+    for (let g = 0; g < G; g++) { if (elig[g]) continue; const r = roots[g].q, d = V.sub(r, p.p);
+      if (d[0]*d[0]+d[1]*d[1]+d[2]*d[2] > 0.09) continue;
+      if (Math.abs(V.dot(d, p.x)) <= W_BLADE/2 && Math.abs(V.dot(d, y)) <= 0.03 && Math.abs(V.dot(d, p.z)) < 0.06) elig[g] = 1; }
+  }
+  for (let g = 0; g < G; g++) Ltgt[g] = targetMM(roots[g].polar, Math.atan2(roots[g].u[0], roots[g].u[2]));
+  const jobs = []; passes.forEach((p, pi) => p.strokes.forEach((st, si) => jobs.push({pass: pi, stroke: st, si})));
+  plan = {passes, jobs};
+  return plan;
+}
+function homePose() {   // above and behind the crown, tool pointing down at the head
+  return shellPose(V.nrm([0, 1, -0.5]), [1, 0, 0]);
+}
+
+// ---------------------------------------------------------------- executor (segment queue + recovery)
+const exe = {running: false, stop: null, done: false, jobs: [], ji: 0, queue: [], seg: null, s: 0, v: 0, dwell: 0, pose: null, pd: null,
+  strokeId: 0, o: 0, pass: -1, si: 0, ssm: 1, gT: 20*MM, recT: 0, t: 0};
+function jobSegs(st, from) {
+  const a = st.pts[0], e = st.pts[st.pts.length-1], near = V.len(V.sub(from.p, a.p)) < 0.6, so = near ? 0.1 : SO;
+  const pre = {p: V.add(a.p, V.mul(a.n, so)), x: a.x, z: a.z}, out = {p: V.add(e.p, V.mul(e.n, 0.12)), x: e.x, z: e.z};
+  return [transitSeg(from, pre), lineSeg(pre, a, 'approach', 0.3), st.seg, lineSeg(e, out, 'retract', 0.5)];
+}
+function nextSeg() {
+  if (!exe.queue.length) {
+    if (exe.ji < exe.jobs.length) {
+      const jb = exe.jobs[exe.ji++]; if (jb.pass !== exe.pass) { exe.pass = jb.pass; cov.fill(0); }
+      exe.si = jb.si; exe.queue = jobSegs(jb.stroke, exe.pose);
+    } else if (!exe.homing) { exe.homing = true; exe.queue = [transitSeg(exe.pose, homePose())]; }
+    else { exe.seg = null; exe.running = false; exe.done = true; return; }
+  }
+  exe.seg = exe.queue.shift(); exe.s = 0; exe.v = 0;
+  if (exe.seg.kind === 'cut') exe.strokeId++;
+  if (exe.seg.kind === 'dwell') exe.dwell = exe.seg.t;
+}
+function nextGuard() { if (exe.seg && exe.seg.kind === 'cut') return null;
+  for (const s of exe.queue) if (s.kind === 'cut') return segAt(s, 0).g; return null; }
+// retract along the scalp normal, wait, re-approach and redo the last 15 mm of the stroke
+function recover() {
+  const cur = exe.pose, up = {p: V.sub(cur.p, V.mul(cur.z, 0.25)), x: cur.x, z: cur.z}, q = [lineSeg(cur, up, 'retract', 0.6), {kind: 'dwell', t: 0.8, len: 0}];
+  const sg = exe.seg;
+  if (sg && sg.kind === 'cut') { const s0 = Math.max(0, exe.s - 0.12), r = sliceSeg(sg, s0), a = segAt(r, 0), n = V.mul(a.z, -1);
+    const pre = {p: V.add(a.p, V.mul(n, 0.1)), x: a.x, z: a.z};
+    q.push(transitSeg(up, pre), lineSeg(pre, a, 'approach', 0.25), r);
+  } else if (sg && sg.kind !== 'dwell') { const r = sliceSeg(sg, exe.s), a = segAt(r, 0); q.push(transitSeg(up, {p: a.p, x: a.x, z: a.z}), r); }
+  exe.queue = [...q, ...exe.queue]; exe.seg = null; exe.o = 0; exe.recT = 1.2; exe.retracts++;
+  nextSeg();
+}
+function exeStep(h) {
+  if (!exe.seg) nextSeg(); if (!exe.seg) return;
+  const sg = exe.seg;
+  if (sg.kind === 'dwell') { exe.dwell -= h; if (exe.dwell <= 0) nextSeg(); return; }
+  const pz = segAt(sg, exe.s), A = sg.kind === 'cut' ? 0.6 : 1.2;
+  const vcap = sg.kind === 'cut' ? Math.min(pz.vmax, HC.speed*MM) : Math.min(pz.vmax, sg.v ?? 0.9);
+  const vt = Math.min(vcap*exe.ssm, Math.sqrt(2*A*Math.max(0, sg.len - exe.s)));
+  exe.v += clamp(vt - exe.v, -A*h, A*h); exe.s += Math.max(0, exe.v)*h;
+  exe.pose = segAt(sg, exe.s);
+  if (sg.len - exe.s < 0.0015) nextSeg();
+}
+
+// ---------------------------------------------------------------- client head motion, pose sensing and latency compensation
+const mot = new Float64Array(6), motF = new Float64Array(12);
+// postural sway of a seated client: an Ornstein–Uhlenbeck process smoothed by a critically damped 2nd-order filter (≈0.4 Hz)
+function headDisturbance(dt, off, poff) {
+  const tau = 1.6, wn = 2*Math.PI*0.4;
+  for (let i = 0; i < 6; i++) { const sg = 1.25*(i < 3 ? HC.motion*MM : HC.motion*0.0045);
+    mot[i] += -mot[i]/tau*dt + sg*Math.sqrt(2*dt/tau)*gauss();
+    const o = i*2; motF[o+1] += (wn*wn*(mot[i] - motF[o]) - 2*wn*motF[o+1])*dt; motF[o] += motF[o+1]*dt; }
+  for (let i = 0; i < 3; i++) { poff[i] += motF[i*2]; off[i] += motF[(3+i)*2]; }
+  if (HC.flinches && exe.running && Math.random() < dt/25) flinch();
+}
+function flinch() { const a = Math.random()*Math.PI*2; head.anims.push({a: 'flinch', t: 0, d: [Math.cos(a)*14*MM, 4*MM, Math.sin(a)*10*MM], r: (Math.random()-0.5)*0.12}); }
+const HIST = 1024, hT = new Float64Array(HIST), hX = new Float64Array(HIST*6), hG = new Float64Array(HIST*3), gyroCum = new Float64Array(3); let hI = 0, hN = 0, hcT = 0;
+const GYRO_SIG = 0.005, gyroBias = [0, 0, 0];   // head-worn IMU: 0.3°/s white noise per sample + slowly wandering bias
+const KF_Q = [0.02, 0.05];
+const SENSOR_SIG = [0.5*MM, 0.0035];   // camera head-pose noise: 0.5 mm, 0.2°   // white-acceleration spectral densities (position u²/s³, angle rad²/s³)
+const kf = {x: new Float64Array(6), v: new Float64Array(6), P: new Float64Array(18), tm: 0, acc: 0, z: new Float64Array(6), ok: false, inn: 0};
+const headVec = () => [head.pos[0], head.pos[1], head.pos[2], head.ang[0], head.ang[1], head.ang[2]];
+function histIdx(t) { for (let k = 0; k < hN; k++) { const i = (hI - 1 - k + HIST) % HIST; if (hT[i] <= t) return i; } return (hI - hN + HIST) % HIST; }
+const histAt = t => { const i = histIdx(t); return Array.from(hX.subarray(i*6, i*6+6)); };
+function sensorStep(h) {
+  const hv = headVec();
+  for (let a = 0; a < 3; a++) { gyroBias[a] += gauss()*0.0002*Math.sqrt(h); gyroCum[a] += (head.avel[a] + gyroBias[a] + gauss()*GYRO_SIG)*h; }   // integrated gyro
+  hT[hI] = hcT; hX.set(hv, hI*6); hG.set(gyroCum, hI*3); hI = (hI+1) % HIST; hN = Math.min(HIST, hN+1);
+  kf.acc += h; if (kf.acc < 1/30) return; kf.acc -= 1/30;          // 30 Hz camera pose measurements, delayed by the latency
+  const tm = hcT - HC.latency/1000, x = histAt(tm), z = x.map((v, i) => v + gauss()*SENSOR_SIG[i < 3 ? 0 : 1]);
+  if (!kf.ok) { for (let i = 0; i < 6; i++) { kf.x[i] = z[i]; kf.v[i] = 0; kf.P.set([1e-4, 0, 1e-2], i*3); } kf.ok = true; kf.tm = tm; kf.z.set(z); return; }
+  const dt = Math.max(1e-3, tm - kf.tm); let ip = 0, ia = 0;
+  for (let i = 0; i < 6; i++) {   // constant-velocity Kalman filter per pose coordinate
+    const q = KF_Q[i < 3 ? 0 : 1], r = SENSOR_SIG[i < 3 ? 0 : 1]**2, P = kf.P, o = i*3;
+    kf.x[i] += kf.v[i]*dt;
+    const p11 = P[o] + dt*(2*P[o+1] + dt*P[o+2]) + q*dt*dt*dt/3, p12 = P[o+1] + dt*P[o+2] + q*dt*dt/2, p22 = P[o+2] + q*dt;
+    const y = z[i] - kf.x[i], Sv = p11 + r, k1 = p11/Sv, k2 = p12/Sv;
+    kf.x[i] += k1*y; kf.v[i] += k2*y; P[o] = (1-k1)*p11; P[o+1] = (1-k1)*p12; P[o+2] = p22 - k2*p12;
+    if (i < 3) ip += y*y; else ia += y*y;
+  }
+  kf.tm = tm; kf.z.set(z);
+  kf.inn = Math.sqrt(ip)*IN_MM;
+  // a jump the motion model can't explain (a flinch): retract first, re-plan later
+  if ((kf.inn > 4 || Math.sqrt(ia) > 0.05) && HC.retractInn && exe.running && !exe.stop && exe.recT <= 0 && exe.seg && (exe.seg.kind === 'cut' || exe.seg.kind === 'approach')) recover();
+}
+function estPose() {
+  const e = headVec();
+  if (kf.ok) {
+    for (let i = 0; i < 6; i++) e[i] = HC.predict ? kf.x[i] + kf.v[i]*(hcT - kf.tm) : kf.z[i];
+    // IMU fusion: bridge the camera latency for rotation by integrating the gyro from the camera timestamp to now
+    if (HC.imu) { const i0 = histIdx(kf.tm); for (let a = 0; a < 3; a++) e[3+a] = (HC.predict ? kf.x[3+a] : kf.z[3+a]) + gyroCum[a] - hG[i0*3+a]; }
+  }
+  const R = mat3(e[3], e[4], e[5]);
+  return {R, T: [0,1,2].map(i => e[i] + PIV[i] - (R[i*3]*PIV[0] + R[i*3+1]*PIV[1] + R[i*3+2]*PIV[2]))};
+}
+
+// ---------------------------------------------------------------- control step (runs at the physics rate)
+let RB = null, toolCaps = [];
+const M_ = {estE: 0, F: 0, Fmax: 0, Fd: 0, d: 999, dName: '', trN: 0, trE2: 0, trN2: 0, trMax: 0, stops: 0, tilt2: 0, delta: 0, cutT: 0};
+exe.retracts = 0;
+function latch(reason) { if (exe.stop) return; exe.stop = reason; M_.stops++; }
+function hcStep(h) {
+  hcT += h; sensorStep(h);
+  if (exe.recT > 0) exe.recT -= h;
+  const est = estPose();
+  { const c = [0, 0.92, -0.06], e = V.len(V.sub(toWorld(head.R, head.T, c), toWorld(est.R, est.T, c)))*IN_MM; M_.estE += (e - M_.estE)*Math.min(1, h/0.5); }
+  if (exe.running && !exe.stop) { exe.t += h; exeStep(h); }
+  if (!exe.pose) exe.pose = homePose();
+  const sg = exe.seg, cutting = exe.running && !exe.stop && sg && sg.kind === 'cut';
+  // admittance on the scalp normal: regulate the contact force to F_d (F = K·δ + D·δ̇, saturated)
+  if (cutting) exe.o = clamp(exe.o + clamp((M_.F - HC.Fd)*0.08, -0.12, 0.12)*h, -0.045, 0.06);
+  else exe.o += (0 - exe.o)*Math.min(1, 4*h);
+  const P0 = exe.pose, nL = V.mul(P0.z, -1), pl = V.add(P0.p, V.mul(nL, exe.o));
+  const pd = toWorld(est.R, est.T, pl), Rd = mul3(est.R, fromCols(P0.x, V.cross(P0.z, P0.x), P0.z));
+  let vff = exe.pd ? V.mul(V.sub(pd, exe.pd), 1/h) : [0,0,0]; const vl = V.len(vff); if (vl > 1.2) vff = V.mul(vff, 1.2/vl); exe.pd = pd;
+  const f0 = fk(RB, RB.q);
+  const dq = exe.stop ? new Array(RB.n).fill(0) : ikRate(RB, f0, pd, Rd, vff, 20, 14).dq;
+  servo(RB, dq, h);
+  // motorised guard
+  const gn = sg && sg.kind === 'cut' ? P0.g : nextGuard(); if (gn != null) exe.gT = gn*MM;
+  // the guard may only shorten while cutting or once the tool is clear of the hair (≥ 48 mm off the scalp) —
+  // shortening it while hovering over longer hair would cut that hair to (guard + hover height)
+  const fP = RB.f || f0, lP = toLocal(head.R, head.T, fP.p), clear = !sdfSample(lP[0], lP[1], lP[2]) || sD > 0.4;
+  const gStep = clamp(exe.gT - RB.g, -GUARD_RATE*MM*h, GUARD_RATE*MM*h);
+  if (gStep > 0 || cutting || clear) RB.g += gStep;
+  const f = RB.f = fk(RB, RB.q);
+  // everything physical below uses the TRUE head pose
+  const R = head.R, T = head.T, tcpL = toLocal(R, T, f.p), xL = mtv3(R, colOf(f.R, 0)), yL = mtv3(R, colOf(f.R, 1)), zL = mtv3(R, colOf(f.R, 2));
+  const sd = sdfSample(tcpL[0], tcpL[1], tcpL[2]) ? sD : 1;
+  const delta = Math.max(0, -sd), dmm = delta*IN_MM, ddot = (dmm - M_.delta)/h; M_.delta = dmm;
+  M_.F = dmm > 0 ? Math.max(0, K_SCALP*dmm + C_SCALP*ddot) : 0; M_.Fmax = Math.max(M_.Fmax, M_.F);
+  if (sd < RB.g + 0.15) clipperCut(tcpL, xL, yL, zL, delta, cutting);
+  // speed & separation monitoring on proximity distance to the keep-out zones
+  let dmin = 1e9, nm = '';
+  for (const q of [f.p, V.sub(f.p, V.mul(colOf(f.R, 2), 0.3)), f.fl]) { const [d, n] = keepout(toLocal(R, T, q)); if (d < dmin) { dmin = d; nm = n; } }
+  M_.d = dmin*IN_MM; M_.dName = nm;
+  exe.ssm = clamp((M_.d - HC.dStop)/(HC.dSlow - HC.dStop), 0, 1);
+  if (exe.running) {
+    if (M_.d < HC.dStop) latch(`Protective stop: ${nm} within ${HC.dStop} mm`);
+    if (M_.F > HC.Fmax) latch(`Protective stop: contact force ${M_.F.toFixed(1)} N > ${HC.Fmax} N`);
+    if (linkHit(f)) latch('Protective stop: link contact');
+  }
+  // tracking error (tool vs where it should be on the moving head) and blade tilt error
+  if (cutting) { const e = V.sub(tcpL, pl), en = V.dot(e, nL), et = V.len(e);
+    M_.trN++; M_.trE2 += et*et; M_.trN2 += en*en; M_.trMax = Math.max(M_.trMax, et*IN_MM); M_.cutT += h;
+    M_.tilt2 += Math.acos(clamp(V.dot(zL, P0.z), -1, 1))**2; }
+  // clipper body pushes long hair aside (capsules in world space)
+  const zW = colOf(f.R, 2);
+  toolCaps = [{a: V.sub(f.p, V.mul(zW, RB.g + 0.03)), b: f.fl, r: 0.17}, {a: f.fl, b: f.O[f.O.length-1], r: 0.12}];
+}
+function linkHit(f) {
+  const pts = [...f.O, f.fl], R = head.R, T = head.T, B = head.pos;
+  for (let i = 1; i < pts.length; i++) for (let k = 0; k <= 4; k++) {
+    const p = V.lerp(pts[i-1], pts[i], k/4), l = toLocal(R, T, p), r = 0.08;
+    if (sdfSample(l[0], l[1], l[2]) && sD < r) return true;
+    if (gridSample(BG, p[0]-B[0], p[1]-B[1], p[2]-B[2]) && sD < r) return true; }
+  return false;
+}
+// lift-and-cut: the guard teeth comb the hair up along the tool axis; the blade sits g above the guard tip, so a strand
+// rooted under the footprint is cut to  L = g + (depth of its root below the tip along the tool axis) [+ scalp compression].
+// Curvature under the 46 mm blade and any tilt therefore show up as uneven length, and a floating guard cuts long.
+function clipperCut(tcpL, xL, yL, zL, delta, cutting) {
+  const g = RB.g, vmm = exe.v*IN_MM;
+  for (let k = 0; k < G; k++) {
+    const r = roots[k].q, dx = r[0]-tcpL[0], dy = r[1]-tcpL[1], dz = r[2]-tcpL[2];
+    if (dx*dx+dy*dy+dz*dz > 0.09) continue;
+    const ab = dx*xL[0]+dy*xL[1]+dz*xL[2]; if (Math.abs(ab) > W_BLADE/2) continue;
+    const as = dx*yL[0]+dy*yL[1]+dz*yL[2]; if (as > 0.5*MM || as < -COMB_D) continue;   // hair entering the teeth ahead is cut when the blade line reaches it
+    const az = dx*zL[0]+dy*zL[1]+dz*zL[2]; if (az > 0.12 || az < -0.06) continue;
+    if (cutting && elig[k]) cov[k] = 1;
+    if (capId[k] !== exe.strokeId) {   // the comb catches hair best against the grain
+      capId[k] = exe.strokeId; const c = -(yL[0]*grain[k*3] + yL[1]*grain[k*3+1] + yL[2]*grain[k*3+2]);
+      capOk[k] = Math.random() < 0.55 + 0.45*sstep(-0.6, 0.6, c) ? 1 : 0; }
+    if (!capOk[k]) continue;
+    const Lc = g + az + 0.004 + delta, Ln = segL[k]*S;
+    if (Ln <= Lc + 0.3*MM) continue;
+    const rem = (Ln - Lc)*IN_MM, sig = (0.3 + 1.5*Math.min(1, rem/22))*(1 + Math.max(0, vmm - 60)/60);
+    cutGuide(k, Math.max(1*MM, Lc + gauss()*sig*MM));
+  }
+}
+
+// ---------------------------------------------------------------- run control
+function resetRobot() {
+  RB = makeRobot(HC.robot, HC.dof); exe.pose = homePose(); exe.pd = null;
+  const est = estPose(), P0 = exe.pose;
+  const seed = {arm: [Math.PI/2, 0.6, -2.2, 1.6, 0, 0], ring: [0, 2.2, 0.9, 1.1, 0, 0]}[HC.robot], all = ROBOTS[HC.robot].joints;
+  RB.J.forEach((j, i) => RB.q[i] = seed[all.findIndex(x => x.name === j.name)]);
+  ikSolve(RB, toWorld(est.R, est.T, P0.p), mul3(est.R, fromCols(P0.x, V.cross(P0.z, P0.x), P0.z)), 600);
+  RB.q[RB.n-1] = Math.atan2(Math.sin(RB.q[RB.n-1]), Math.cos(RB.q[RB.n-1]));   // centre the blade-roll axis in its range
+  RB.f = fk(RB, RB.q); toolCaps = [];
+}
+function resetRun() {
+  Object.assign(exe, {running: false, stop: null, done: false, jobs: [], ji: 0, queue: [], seg: null, s: 0, v: 0, pose: homePose(), pd: null,
+    o: 0, pass: -1, si: 0, ssm: 1, t: 0, homing: false, retracts: 0, recT: 0});
+  Object.assign(M_, {F: 0, Fmax: 0, trN: 0, trE2: 0, trN2: 0, trMax: 0, stops: 0, tilt2: 0, cutT: 0});
+  plan = null;
+}
+function startRun() {
+  if (exe.done) { const p = plan; resetRun(); plan = p; }
+  if (!exe.jobs.length) { if (!plan) makePlan(); exe.jobs = plan.jobs; exe.ji = 0; }
+  exe.running = true;
+}
+function initHaircut() { initCutState(); frOn.fill(0); resetRun(); makePlan(); resetRobot(); }
+
+// ---------------------------------------------------------------- robot / clipper / clippings rendering
+const robP = prog(`#version 300 es
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm;
+uniform mat4 uVP; uniform mat3 uM, uNM; uniform vec3 uT;
+out vec3 vW; out vec3 vN;
+void main(){ vW=uM*aPos+uT; vN=uNM*aNrm; gl_Position=uVP*vec4(vW,1.0); }`,
+`#version 300 es
+precision highp float;
+in vec3 vW; in vec3 vN; out vec4 o;
+uniform vec3 uCol, uKey, uRim, uCam; uniform float uMet, uGloss;
+vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0); }
+void main(){
+  vec3 N=normalize(vN); if(!gl_FrontFacing) N=-N;
+  vec3 V=normalize(uCam-vW), L=uKey, H=normalize(L+V);
+  float nl=max(dot(N,L),0.0), wrap=clamp(dot(N,L)*0.5+0.5,0.0,1.0);
+  float sp=pow(max(dot(N,H),0.0), mix(18.0,160.0,uGloss));
+  vec3 F0=mix(vec3(0.04),uCol,uMet); float fr=pow(1.0-max(dot(N,V),0.0),5.0);
+  vec3 F=F0+(1.0-F0)*fr*0.5;
+  vec3 c=uCol*(1.0-uMet)*(nl*1.5+0.2+0.16*N.y) + F*sp*(1.2+uGloss*3.0)*nl + uCol*uMet*(0.22+0.35*wrap);
+  vec3 R=reflect(-V,N); c+=uMet*uCol*0.4*smoothstep(-0.2,0.8,R.y);
+  c+=vec3(0.6,0.7,0.9)*pow(1.0-max(dot(N,V),0.0),3.0)*max(0.0,dot(N,uRim))*0.3;
+  o=vec4(pow(aces(c),vec3(1.0/2.2)),1.0);
+}`);
+function cylMesh(seg) {   // radius 1, z ∈ [0,1], capped
+  const P_ = [], N_ = [], I = [];
+  for (let i = 0; i <= seg; i++) { const a = i/seg*Math.PI*2, c = Math.cos(a), s = Math.sin(a); P_.push(c, s, 0, c, s, 1); N_.push(c, s, 0, c, s, 0); }
+  for (let i = 0; i < seg; i++) { const a = i*2; I.push(a, a+2, a+1, a+1, a+2, a+3); }
+  for (const z of [0, 1]) { const c0 = P_.length/3; P_.push(0, 0, z); N_.push(0, 0, z ? 1 : -1);
+    for (let i = 0; i <= seg; i++) { const a = i/seg*Math.PI*2; P_.push(Math.cos(a), Math.sin(a), z); N_.push(0, 0, z ? 1 : -1); }
+    for (let i = 0; i < seg; i++) z ? I.push(c0, c0+1+i, c0+2+i) : I.push(c0, c0+2+i, c0+1+i); }
+  return mkMesh(P_, I, false, N_);
+}
+function boxMesh() {
+  const P_ = [], N_ = [], I = [], F = [[[1,0,0],[0,1,0],[0,0,1]], [[-1,0,0],[0,0,1],[0,1,0]], [[0,1,0],[0,0,1],[1,0,0]], [[0,-1,0],[1,0,0],[0,0,1]], [[0,0,1],[1,0,0],[0,1,0]], [[0,0,-1],[0,1,0],[1,0,0]]];
+  for (const [n, u, v] of F) { const b = P_.length/3;
+    for (const [su, sv] of [[-1,-1],[1,-1],[1,1],[-1,1]]) { for (let k = 0; k < 3; k++) P_.push(0.5*(n[k] + su*u[k] + sv*v[k])); N_.push(...n); }
+    I.push(b, b+1, b+2, b, b+2, b+3); }
+  return mkMesh(P_, I, false, N_);
+}
+function torusMesh(R0, r, A, B) { const P_ = [], N_ = [], I = [];
+  for (let i = 0; i <= A; i++) for (let j = 0; j <= B; j++) { const a = i/A*Math.PI*2, b = j/B*Math.PI*2, n = [Math.cos(a)*Math.cos(b), Math.sin(b), Math.sin(a)*Math.cos(b)];
+    P_.push(Math.cos(a)*(R0 + r*Math.cos(b)), r*Math.sin(b), Math.sin(a)*(R0 + r*Math.cos(b))); N_.push(...n); }
+  for (let i = 0; i < A; i++) for (let j = 0; j < B; j++) { const a = i*(B+1)+j, b = a+B+1; I.push(a, b, a+1, a+1, b, b+1); }
+  return mkMesh(P_, I, false, N_); }
+let primCyl, primBox, primSph, primTorus;
+const MAT = {white: [[0.78,0.78,0.80], 0.0, 0.55], dark: [[0.05,0.05,0.055], 0.1, 0.6], alu: [[0.62,0.63,0.66], 0.9, 0.55],
+  steel: [[0.78,0.78,0.8], 1.0, 0.85], amber: [[0.9,0.5,0.12], 0.0, 0.7], red: [[0.85,0.08,0.06], 0.0, 0.7], comb: [[0.1,0.1,0.11], 0.0, 0.4],
+  green: [[0.1,0.7,0.3], 0.0, 0.7]};
+function drawPrim(m, cx, cy, cz, T, mat) {   // cx,cy,cz: scaled world columns
+  const u = robP.u, inv = c => { const l2 = V.dot(c, c) || 1; return V.mul(c, 1/l2); };
+  gl.uniformMatrix3fv(u.uM, false, [...cx, ...cy, ...cz]);
+  gl.uniformMatrix3fv(u.uNM, false, [...inv(cx), ...inv(cy), ...inv(cz)]);
+  gl.uniform3fv(u.uT, T); gl.uniform3fv(u.uCol, mat[0]); gl.uniform1f(u.uMet, mat[1]); gl.uniform1f(u.uGloss, mat[2]);
+  gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_INT, 0);
+}
+function perp(z) { const x = V.nrm(Math.abs(z[1]) < 0.9 ? V.cross([0,1,0], z) : V.cross([1,0,0], z)); return [x, V.cross(z, x)]; }
+function cyl(a, b, r, mat) { const d = V.sub(b, a), L = V.len(d); if (L < 1e-5) return; const z = V.mul(d, 1/L), [x, y] = perp(z); drawPrim(primCyl, V.mul(x, r), V.mul(y, r), d, a, mat); }
+function cylC(c, ax, r, len, mat) { const z = V.nrm(ax); cyl(V.sub(c, V.mul(z, len/2)), V.add(c, V.mul(z, len/2)), r, mat); }
+function box(c, ex, ey, ez, sx, sy, sz, mat) { drawPrim(primBox, V.mul(ex, sx), V.mul(ey, sy), V.mul(ez, sz), c, mat); }
+function sph(c, r, mat) { drawPrim(primSph, [r,0,0], [0,r,0], [0,0,r], c, mat); }
+function drawRobot() {
+  if (!RB || !RB.f) return;
+  const f = RB.f, O = [...f.O, f.fl];
+  if (RB.kind === 'arm') {
+    const b = RB.base, r = ROBOTS.arm.rad;
+    cyl(V.add(b, [0, 0.5, 0]), V.add(b, [0, 1.2, 0]), 0.3, MAT.alu);              // ceiling mount
+    cyl(V.add(b, [0, 0.1, 0]), V.add(b, [0, 0.5, 0]), 0.42, MAT.dark);
+    for (let i = 0; i < O.length-1; i++) cyl(O[i], O[i+1], r[Math.min(i, r.length-1)], MAT.white);
+    f.A.forEach((a, i) => cylC(f.O[i], a, (r[Math.min(i, r.length-1)])*1.3, 0.36*(1 - i*0.08), i === 0 ? MAT.dark : MAT.dark));
+    f.A.forEach((a, i) => cylC(f.O[i], a, (r[Math.min(i, r.length-1)])*1.32, 0.05, MAT.amber));
+  } else {
+    const b = RB.base, Rr = ROBOTS.ring.ringR;
+    drawPrim(primTorus, [1,0,0], [0,1,0], [0,0,1], b, MAT.alu);
+    for (let k = 0; k < 3; k++) { const a = k*2*Math.PI/3 + 0.5, p = V.add(b, [Math.cos(a)*Rr, 0, Math.sin(a)*Rr]); cyl(p, V.add(p, [0, 1.6, 0]), 0.06, MAT.alu); }
+    const er = V.nrm(V.sub(O[1], [b[0], O[1][1], b[2]])), et = V.cross([0,1,0], er);
+    box(O[1], er, [0,1,0], et, 0.34, 0.3, 0.42, MAT.dark);                         // carriage on the ring
+    cyl(O[1], O[2], 0.07, MAT.alu);                                                 // vertical carriage
+    box(O[2], er, [0,1,0], et, 0.22, 0.22, 0.22, MAT.dark);
+    cyl(O[2], O[3], 0.06, MAT.alu);                                                 // radial slide
+    for (let i = 3; i < O.length-1; i++) cyl(O[i], O[i+1], 0.085, MAT.white);
+    for (let i = 3; i < f.A.length; i++) cylC(f.O[i], f.A[i], 0.11, 0.2, MAT.dark);
+  }
+  // clipper: body from the flange, blade at TOOL_L0, guard teeth reaching g beyond the blade
+  const x = colOf(f.R, 0), y = colOf(f.R, 1), z = colOf(f.R, 2), fl = f.fl;
+  box(V.add(fl, V.mul(z, (TOOL_L0-0.06)/2)), x, y, z, 0.34, 0.25, TOOL_L0-0.06, MAT.dark);
+  box(V.add(fl, V.mul(z, 0.12)), x, y, z, 0.35, 0.255, 0.03, exe.stop ? MAT.red : exe.running ? MAT.amber : MAT.green);
+  box(V.add(fl, V.mul(z, TOOL_L0-0.03)), x, y, z, 0.4, 0.11, 0.06, MAT.steel);
+  const g = RB.g;
+  for (let i = 0; i < 11; i++) box(V.add(V.add(fl, V.mul(z, TOOL_L0 + g/2)), V.mul(x, -W_BLADE/2 + i*W_BLADE/10)), x, y, z, 0.01, 0.1, g, MAT.comb);
+  box(V.add(fl, V.mul(z, TOOL_L0 + g - 0.006)), x, y, z, W_BLADE+0.01, 0.1, 0.012, MAT.comb);
+}
+// clippings: line segments
+const clipP = prog(`#version 300 es
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aTan;
+uniform mat4 uVP; out vec3 vT; out vec3 vW;
+void main(){ vT=aTan; vW=aPos; gl_Position=uVP*vec4(aPos,1.0); }`,
+`#version 300 es
+precision highp float; in vec3 vT; in vec3 vW; out vec4 o; uniform vec3 uHair, uKey, uCam;
+vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0); }
+void main(){ vec3 T=normalize(vT), V=normalize(uCam-vW), H=normalize(uKey+V); float TL=dot(T,uKey), TH=dot(T,H);
+  vec3 c=uHair*(sqrt(max(0.0,1.0-TL*TL))*2.0+0.45)+vec3(0.1)*pow(sqrt(max(0.0,1.0-TH*TH)),60.0);
+  o=vec4(pow(aces(c),vec3(1.0/2.2)),0.85); }`);
+const clipVAO = gl.createVertexArray(), clipBuf = gl.createBuffer(), clipData = new Float32Array(FR_MAX*(FR_N-1)*2*6);
+gl.bindVertexArray(clipVAO); gl.bindBuffer(gl.ARRAY_BUFFER, clipBuf); gl.bufferData(gl.ARRAY_BUFFER, clipData.byteLength, gl.DYNAMIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+gl.bindVertexArray(null);
+function drawClippings(VP, key, eye, hair) {
+  let n = 0;
+  for (let k = 0; k < FR_MAX; k++) { if (!frOn[k]) continue;
+    for (let i = 0; i < FR_N-1; i++) { const a = (k*FR_N+i)*3, b = a+3, t = [frX[b]-frX[a], frX[b+1]-frX[a+1], frX[b+2]-frX[a+2]];
+      clipData.set([frX[a], frX[a+1], frX[a+2], ...t, frX[b], frX[b+1], frX[b+2], ...t], n*6); n += 2; } }
+  if (!n) return;
+  gl.useProgram(clipP.p); gl.uniformMatrix4fv(clipP.u.uVP, false, VP); gl.uniform3fv(clipP.u.uHair, hair); gl.uniform3fv(clipP.u.uKey, key); gl.uniform3fv(clipP.u.uCam, eye);
+  gl.bindBuffer(gl.ARRAY_BUFFER, clipBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, clipData, 0, n*6);
+  gl.bindVertexArray(clipVAO); gl.drawArrays(gl.LINES, 0, n); gl.bindVertexArray(null);
+}
+
+// ---------------------------------------------------------------- haircut UI, metrics and length map
+const $ = id => document.getElementById(id);
+const runB = $('runB'), resumeB = $('resumeB'), statusEl = $('status'), metEl = $('met'), jointsEl = $('joints'), mapC = $('map'), mapX = mapC.getContext('2d');
+function syncSeg() {
+  document.querySelectorAll('.seg').forEach(el => { const k = el.dataset.k;
+    el.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(HC[k]) === b.dataset.v)); });
+  document.querySelectorAll('[data-lock]').forEach(el => el.classList.toggle('busy', exe.running || exe.jobs.length > 0 && !exe.done));
+}
+document.querySelectorAll('.seg').forEach(el => el.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || el.classList.contains('busy')) return;
+  const k = el.dataset.k, v = b.dataset.v; HC[k] = isNaN(+v) ? v : +v;
+  if (k === 'robot' || k === 'dof') resetRobot();
+  if (k === 'style' || k === 'pattern') { for (let g = 0; g < G; g++) Ltgt[g] = targetMM(roots[g].polar, Math.atan2(roots[g].u[0], roots[g].u[2])); makePlan(); }
+  syncSeg(); drawMap();
+}));
+const hcFmt = {speed: v => v+' mm/s', overlap: v => Math.round(v*100)+'%', motion: v => v.toFixed(1)+' mm', latency: v => v+' ms',
+  dSlow: v => v+' mm', dStop: v => v+' mm', Fmax: v => v.toFixed(1)+' N', Fd: v => v.toFixed(1)+' N'};
+document.querySelectorAll('input[data-hc]').forEach(el => { const k = el.dataset.hc, out = el.nextElementSibling;
+  const show = () => out.textContent = hcFmt[k](+el.value);
+  el.value = HC[k]; show();
+  el.addEventListener('input', () => { HC[k] = +el.value; show(); if (k === 'overlap' || k === 'dStop') { if (!exe.jobs.length) { makePlan(); drawMap(); } } });
+});
+for (const [id, k] of [['roughT', 'rough'], ['predT', 'predict'], ['imuT', 'imu'], ['innT', 'retractInn'], ['flT', 'flinches']]) {
+  const b = $(id); b.setAttribute('aria-pressed', HC[k]);
+  b.addEventListener('click', () => { if (b.closest('.busy')) return; HC[k] = !HC[k]; b.setAttribute('aria-pressed', HC[k]); if (k === 'rough' && !exe.jobs.length) makePlan(); });
+}
+runB.onclick = () => { if (exe.running) exe.running = false; else startRun(); syncSeg(); };
+resumeB.onclick = () => { if (!exe.stop) return; exe.stop = null; recover(); syncSeg(); };
+$('resetB').onclick = () => { buildGuides(); allocGuideTex(); buildChildren(); initHaircut(); syncSeg(); drawMap(); };
+$('flinchB').onclick = flinch;
+
+const PH = {transit: 'Transit', approach: 'Approach', cut: 'Cutting', retract: 'Retract', dwell: 'Hold'};
+function stat(label, value, cls) { return `<dt>${label}</dt><dd${cls ? ` class="${cls}"` : ''}>${value}</dd>`; }
+function updatePanel() {
+  runB.textContent = exe.running ? 'Pause' : exe.done ? 'Run again' : exe.jobs.length ? 'Continue' : 'Start haircut';
+  runB.classList.toggle('pri', !exe.running);
+  resumeB.disabled = !exe.stop;
+  const nJobs = plan ? plan.jobs.length : 0, pass = plan && exe.pass >= 0 ? plan.passes[exe.pass] : null;
+  statusEl.className = 'status' + (exe.stop ? ' bad' : exe.running ? ' on' : '');
+  statusEl.textContent = exe.stop ? exe.stop + ' — clear the area, then Resume'
+    : exe.done ? 'Done. Remaining strands around the ears and hairline are left for manual detailing.'
+    : exe.running ? `${pass ? pass.name : ''} · stroke ${exe.ji}/${nJobs} · ${exe.seg ? PH[exe.seg.kind] : '—'}` + (exe.ssm < 0.999 ? ` · slowed to ${Math.round(exe.ssm*100)}% near ${M_.dName}` : '')
+    : exe.jobs.length ? 'Paused' : `Ready: ${plan ? plan.passes.map(p => `${p.strokes.length} ${p.name.toLowerCase()}`).join(' + ') : 0} strokes`;
+  // length metrics over the strands the plan can reach
+  let n = 0, ok = 0, over = 0, e2 = 0, cutN = 0, cv = 0, vis = 0, visN = 0;
+  for (let g = 0; g < G; g++) { if (!elig[g]) continue; n++;
+    const L = segL[g]*S*IN_MM, e = L - Ltgt[g]; if (cov[g]) cv++;
+    if (L < L0[g]*IN_MM - 1) { cutN++; e2 += e*e; if (Math.abs(e) <= 2) ok++; if (e < -1.5) over++;
+      const b = g*NP*3, t = (g*NP + S)*3; vis += Math.hypot(pos[t]-pos[b], pos[t+1]-pos[b+1], pos[t+2]-pos[b+2])/(segL[g]*S); visN++; } }
+  const rms = cutN ? Math.sqrt(e2/cutN) : 0, tr = M_.trN ? Math.sqrt(M_.trE2/M_.trN)*IN_MM : 0, trn = M_.trN ? Math.sqrt(M_.trN2/M_.trN)*IN_MM : 0;
+  const mm = (v, d = 1) => v.toFixed(d) + ' mm';
+  metEl.innerHTML =
+    stat('Time', `${exe.t.toFixed(0)} s`) +
+    stat('Coverage (pass)', n ? `${Math.round(cv/n*100)}%` : '—') +
+    stat('Within ±2 mm', n ? `${Math.round(ok/n*100)}%` : '—', ok/n > 0.8 ? 'good' : '') +
+    stat('Length RMS (cut)', cutN ? mm(rms) : '—') +
+    stat('Over-cut strands', String(over), over ? 'bad' : '') +
+    stat('Visible / cut length', visN ? (vis/visN).toFixed(2) : '—') +
+    stat('Tracking RMS', M_.trN ? `${tr.toFixed(1)} (normal ${trn.toFixed(1)}) mm` : '—', tr > 3 ? 'bad' : '') +
+    stat('Tracking max', M_.trN ? mm(M_.trMax) : '—') +
+    stat('Contact force', `${M_.F.toFixed(1)} N (max ${M_.Fmax.toFixed(1)})`, M_.Fmax > HC.Fmax ? 'bad' : '') +
+    stat('Guard', mm(RB ? RB.g*IN_MM : 0)) +
+    stat('Keep-out distance', `${M_.d > 500 ? '—' : mm(M_.d, 0)} ${M_.dName}`) +
+    stat('Blade tilt RMS', M_.trN ? `${(Math.sqrt(M_.tilt2/M_.trN)*180/Math.PI).toFixed(1)}°` : '—') +
+    stat('Head estimate error', `${M_.estE.toFixed(1)} mm`, M_.estE > 3 ? 'bad' : '') +
+    stat('Pose innovation', `${kf.inn.toFixed(1)} mm`) +
+    stat('Flinch retracts / stops', `${exe.retracts} / ${M_.stops}`);
+  if (RB) jointsEl.innerHTML = RB.J.map((j, i) => stat(j.name, j.t === 'R' ? `${(RB.q[i]*180/Math.PI).toFixed(1)}°` : `${(RB.q[i]*IN_MM).toFixed(0)} mm`)).join('');
+  syncSeg();
+}
+// top view of the scalp: crown in the centre, face up; each dot is a simulated strand coloured by length error
+function drawMap() {
+  const W = mapC.width, H = mapC.height, cx = W/2, cy = H/2 + 4, Rm = W*0.47, X = mapX;
+  X.clearRect(0, 0, W, H);
+  const P2 = (th, ph) => [cx + Rm*th/2.15*Math.sin(ph), cy - Rm*th/2.15*Math.cos(ph)];
+  X.strokeStyle = 'rgba(255,255,255,.18)'; X.lineWidth = 1; X.beginPath();
+  for (let i = 0; i <= 128; i++) { const ph = -Math.PI + i/128*2*Math.PI, [x, y] = P2(maxPolar(ph), ph); i ? X.lineTo(x, y) : X.moveTo(x, y); } X.stroke();
+  if (plan) { X.strokeStyle = 'rgba(231,168,90,.22)'; const ps = plan.passes[Math.max(0, exe.pass)];
+    for (const st of ps.strokes) { X.beginPath(); st.pts.forEach((p, i) => { const [x, y] = P2(p.th, p.ph); i ? X.lineTo(x, y) : X.moveTo(x, y); }); X.stroke(); } }
+  for (let g = 0; g < G; g++) {
+    const r = roots[g], [x, y] = P2(r.polar, Math.atan2(r.u[0], r.u[2])), L = segL[g]*S*IN_MM, e = L - Ltgt[g];
+    X.fillStyle = !elig[g] ? (L < L0[g]*IN_MM - 1 ? '#6d6a66' : '#3a3936') : e < -1.5 ? '#e0533d' : e <= 2 ? '#5fbf74' : e <= 10 ? '#e7c35a' : '#56708f';
+    X.fillRect(x-1.6, y-1.6, 3.2, 3.2);
+  }
+  if (RB && RB.f) { const l = toLocal(head.R, head.T, RB.f.p), [th, ph] = thph(l), [x, y] = P2(th, ph);
+    X.strokeStyle = exe.stop ? '#e0533d' : '#ece9e4'; X.lineWidth = 1.5; X.beginPath(); X.arc(x, y, 6, 0, Math.PI*2); X.stroke(); }
+  X.fillStyle = 'rgba(255,255,255,.45)'; X.font = '11px Inter, system-ui'; X.textAlign = 'center'; X.fillText('face', cx, 11);
+}
+let uiT = 0;
+function hcUI(dt) { uiT += dt; if (uiT < 0.2) return; uiT = 0; updatePanel(); drawMap(); }
+
+// ---------------------------------------------------------------- loop
+const stats = document.getElementById('stats');
+let last = performance.now(), acc = 0, fpsT = 0, frames = 0, fps = 0, clock = 0, simMs = 0, slowT = 0, fastT = 0;
+const H_ = 1/120, H_MAX = 1/60;
+function frame(now) {
+  let dt = Math.min(0.05, (now - last)/1000); last = now; acc += dt;
+  // physics: 120 Hz steps, but never more than 2 per frame -- when frames are slow, take up to 2 larger steps (<= 1/60 s)
+  // instead of 4 small ones, so a slow frame doesn't make the next one slower (the old 4-step catch-up locked at ~20 fps)
+  const t0 = performance.now();
+  const steps = Math.min(2, Math.floor(acc/H_)), h = steps ? Math.min(H_MAX, acc/steps) : 0;
+  for (let n = 0; n < steps; n++) { animateHead(h, clock); clock += h; hcStep(h); updateGrabTargets(); simStep(h, false); fragStep(h); }
+  acc = steps ? Math.max(0, acc - steps*h) : acc; if (acc > H_) acc = 0;
+  simMs += (performance.now() - t0 - simMs)*0.1;
+  uploadGuides();
+  render(); hcUI(dt);
+  // adaptive resolution: drop render resolution while below ~45 fps, raise it back when there is headroom
+  if (dt > 1/45) { slowT += dt; fastT = 0; } else if (dt < 1/58) { fastT += dt; slowT = 0; }
+  if (slowT > 0.75 && dpr > 1.001) { resScale = Math.max(0.35, resScale*0.85); resize(); slowT = 0; }
+  else if (fastT > 2 && resScale < 1) { resScale = Math.min(1, resScale/0.9); resize(); fastT = 0; }
+  frames++; fpsT += dt; if (fpsT > 0.5) { fps = frames/fpsT; frames = 0; fpsT = 0;
+    stats.textContent = `${fps.toFixed(0)} fps · ${G} simulated strands · ${(nChildren/1000).toFixed(0)}k rendered strands · physics ${simMs.toFixed(1)} ms · res ${dpr.toFixed(2)}×`; }
+  requestAnimationFrame(frame);
+}
+
+function render() {
+  const W = cv.width, Hh = cv.height;
+  gl.viewport(0, 0, W, Hh);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const {e} = camBasis();
+  const tg = [cam.tgt[0]+head.pos[0]*0.5, cam.tgt[1]+head.pos[1]*0.5, cam.tgt[2]+head.pos[2]*0.5];
+  const eye = [tg[0]+e[0]*cam.dist, tg[1]+e[1]*cam.dist, tg[2]+e[2]*cam.dist];
+  const fr = framing(), PR = persp(0.62, W/Hh, 0.1, 100); PR[8] = fr.sx; PR[9] = -fr.sy;   // lens shift away from the controls
+  const VP = mul4(PR, lookAt(eye, tg, [0,1,0]));
+  { const f = [tg[0]-eye[0], tg[1]-eye[1], tg[2]-eye[2]], fl = Math.hypot(...f); f.forEach((v,i) => f[i] = v/fl);
+    const b = camBasis(); view = {VP, eye, f, r: b.r, u: b.u, sx: fr.sx, sy: fr.sy}; }
+  const la = P.lightA, key = [Math.sin(la)*0.75, 0.62, Math.cos(la)*0.75]; const kl = Math.hypot(...key); key.forEach((v,i) => key[i] = v/kl);
+  const rim = [-Math.sin(la)*0.6, 0.35, -Math.cos(la)*0.7]; const rl = Math.hypot(...rim); rim.forEach((v,i) => rim[i] = v/rl);
+  const hair = COLORS[P.color][1];
+
+  gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+  gl.useProgram(bgP.p); gl.uniform1f(bgP.u.uAsp, W/Hh); gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+  const R = head.R, T = head.T, toL = v => [R[0]*v[0]+R[3]*v[1]+R[6]*v[2], R[1]*v[0]+R[4]*v[1]+R[7]*v[2], R[2]*v[0]+R[5]*v[1]+R[8]*v[2]];
+  const keyL = toL(key);
+  { // gaze target: the cursor ray, taken most of the way from the face to the camera (little convergence); the camera itself when the cursor is away
+    const fc = [0,1,2].map(i => T[i] + R[i*3]*0 + R[i*3+1]*EY + R[i*3+2]*EZ);
+    const tgt = RB && RB.f ? RB.f.p : eye;   // the client watches the clipper
+    if (!gaze.p) gaze.p = tgt.slice(); else for (let i = 0; i < 3; i++) gaze.p[i] += (tgt[i]-gaze.p[i])*0.3;
+  }
+  const camL = toL([gaze.p[0]-T[0], gaze.p[1]-T[1], gaze.p[2]-T[2]]);
+  const setCommon = u => {
+    gl.uniform1i(u.uDens, 1); gl.uniform3fv(u.uGridMin, gmin); gl.uniform3fv(u.uGridN, GN); gl.uniform1f(u.uInvH, 1/GH);
+    gl.uniform1i(u.uSdf, 2); gl.uniform3fv(u.uSdfMin, HG.min); gl.uniform3fv(u.uSdfN, HG.n); gl.uniform1f(u.uSdfInvH, 1/HG.h);
+    gl.uniform1i(u.uBodySdf, 3); gl.uniform3fv(u.uBMin, BG.min); gl.uniform3fv(u.uBN, BG.n); gl.uniform1f(u.uBInvH, 1/BG.h);
+    gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniform3fv(u.uKey, key); if (u.uRim) gl.uniform3fv(u.uRim, rim);
+    gl.uniform3fv(u.uCam, eye); gl.uniform3fv(u.uHair, hair); if (u.uKeyL) gl.uniform3fv(u.uKeyL, keyL);
+  };
+  gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_3D, bodyTex);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_3D, sdfTex);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_3D, densTex);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, guideTex);
+  const skin = SKINS[P.skin][1];
+  gl.useProgram(meshP.p); setCommon(meshP.u);
+  // head
+  gl.uniformMatrix3fv(meshP.u.uR, false, colMajor(R)); gl.uniform3fv(meshP.u.uT, T);
+  gl.uniform1i(meshP.u.uIsHead, 1); gl.uniform3fv(meshP.u.uBase, skin);
+  gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
+  gl.bindVertexArray(headM.vao); gl.drawElements(gl.TRIANGLES, headM.n, gl.UNSIGNED_INT, 0);
+  // neck
+  gl.uniformMatrix3fv(meshP.u.uR, false, [1,0,0,0,1,0,0,0,1]); gl.uniform3fv(meshP.u.uT, head.pos); gl.uniform1i(meshP.u.uIsHead, 0);
+  gl.uniform3fv(meshP.u.uBodyY, head.pos); gl.uniform3fv(meshP.u.uBase, skin.map(v => v*0.97));
+  bodyM.forEach(m => { gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_INT, 0); });
+  // eyes
+  gl.useProgram(eyeP.p); setCommon(eyeP.u);
+  gl.uniformMatrix3fv(eyeP.u.uR, false, colMajor(R)); gl.uniform3fv(eyeP.u.uT, T);
+  gl.uniform3fv(eyeP.u.uCamL, camL); gl.uniform3fv(eyeP.u.uIris, IRIS[P.eye][1]);
+  eyeM.forEach((m, i) => { gl.uniform3fv(eyeP.u.uEyeC, EYES[i]); gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_INT, 0); });
+
+  // robot and clipper
+  gl.disable(gl.CULL_FACE); gl.useProgram(robP.p); gl.uniformMatrix4fv(robP.u.uVP, false, VP);
+  gl.uniform3fv(robP.u.uKey, key); gl.uniform3fv(robP.u.uRim, rim); gl.uniform3fv(robP.u.uCam, eye);
+  drawRobot();
+  // eyelashes & eyebrows
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.useProgram(fuzzP.p); gl.uniformMatrix4fv(fuzzP.u.uVP, false, VP); gl.uniformMatrix3fv(fuzzP.u.uR, false, colMajor(R)); gl.uniform3fv(fuzzP.u.uT, T);
+  gl.uniform3fv(fuzzP.u.uKey, key); gl.uniform3fv(fuzzP.u.uCam, eye); gl.uniform3fv(fuzzP.u.uHair, hair);
+  gl.bindVertexArray(fuzzM.vao); gl.drawArrays(gl.LINES, 0, fuzzM.n);
+  // hair
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.useProgram(hairP.p); setCommon(hairP.u);
+  gl.uniform1i(hairP.u.uGuides, 0);
+  gl.uniformMatrix3fv(hairP.u.uHeadR, false, colMajor(head.R)); gl.uniformMatrix3fv(hairP.u.uHeadRT, false, head.R);
+  gl.uniform3fv(hairP.u.uHeadT, head.T); gl.uniform3fv(hairP.u.uHeadC, head.T); gl.uniform3fv(hairP.u.uHR, HR);
+  gl.uniform1f(hairP.u.uCurl, P.curl*0.11); gl.uniform1f(hairP.u.uCurlF, 2.5 + P.curl*16);
+  gl.uniform1f(hairP.u.uFrizz, P.frizz); gl.uniform1f(hairP.u.uWave, P.wave); gl.uniform1f(hairP.u.uClump, P.clump);
+  gl.uniform3fv(hairP.u.uBodyP, head.pos);
+  gl.bindVertexArray(hairVAO);
+  gl.drawArraysInstanced(gl.LINE_STRIP, 0, RS+1, nChildren);
+  gl.bindVertexArray(null);
+  drawClippings(VP, key, eye, hair);
+}
+
+// ---------------------------------------------------------------- boot
+requestAnimationFrame(() => setTimeout(() => {
+  try {
+    HG = makeGrid(headSDF, [-1.0,-1.25,-1.1], 0.032, [63,76,75]);
+    BG = makeGrid(bodyColSDF, [-2.0,-4.9,-0.9], 0.05, [81,94,37]);
+    sdfTex = upload3D(HG); bodyTex = upload3D(BG);
+    headM = traceMesh(HG, headSDF, [0,-0.26,0.1], 380, 280, 1.8, true);
+    bodyM = [traceMesh(BG, bodySDF, [0,-1.6,-0.05], 240, 160, 1.9)];
+    eyeM = EYES.map(c => sphereMesh(c, EYE_R)); fuzzM = buildFuzz();
+    primCyl = cylMesh(28); primBox = boxMesh(); primSph = sphereMesh([0,0,0], 1); primTorus = torusMesh(ROBOTS.ring.ringR, 0.07, 160, 12);
+    updateHeadXf(); buildGuides(); allocGuideTex(); buildChildren(); initHaircut(); updatePanel(); drawMap();
+    msg.remove(); requestAnimationFrame(t => { last = t; frame(t); });
+  } catch (err) { msg.textContent = 'Error: ' + err.message; console.error(err); }
+}, 30));
+}
+</script>
+</body>
+</html>

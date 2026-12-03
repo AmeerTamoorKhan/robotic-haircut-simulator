@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="h" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f3c47e"/>
+      <stop offset="1" stop-color="#b9772f"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#16161a"/>
+  <!-- clipper body tilted, guard teeth cutting a fan of strands -->
+  <g transform="rotate(-28 32 32)">
+    <rect x="25" y="6" width="14" height="30" rx="5" fill="#ece9e4"/>
+    <rect x="25" y="14" width="14" height="2.6" fill="#e7a85a"/>
+    <rect x="22.5" y="35" width="19" height="5" rx="1.2" fill="#9aa0a8"/>
+    <g fill="#ece9e4">
+      <rect x="23" y="40" width="2" height="7" rx="1"/><rect x="27" y="40" width="2" height="7" rx="1"/>
+      <rect x="31" y="40" width="2" height="7" rx="1"/><rect x="35" y="40" width="2" height="7" rx="1"/>
+      <rect x="39" y="40" width="2" height="7" rx="1"/>
+    </g>
+  </g>
+  <g fill="none" stroke="url(#h)" stroke-width="2.6" stroke-linecap="round">
+    <path d="M9 58c3-6 6-9 12-11"/><path d="M15 59c3-5 7-8 12-9"/><path d="M22 60c3-4 6-6 10-7"/>
+  </g>
+</svg>
