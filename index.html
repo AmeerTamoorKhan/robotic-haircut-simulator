@@ -1155,7 +1155,7 @@ function ortho(x, z) { z = V.nrm(z); let xx = V.sub(x, V.mul(z, V.dot(x, z))); i
 
 // ---------------------------------------------------------------- settings
 const HC = {style: 2, against: true, heat: true, speed: 50, overlap: 0.3, robot: 'arm', dof: 6,
-  motion: 2, latency: 100, predict: true, imu: true, retractInn: true, flinches: false, dSlow: 40, dStop: 8, Fmax: 8, Fd: 1.0};
+  motion: 2, latency: 100, predict: true, imu: true, retractInn: true, flinches: false, dSlow: 40, dStop: 8, Fmax: 4, Fd: 1.0};
 const W_BLADE = 46*MM;        // clipper blade width
 const COMB_D = 7*MM;          // depth of the comb teeth ahead of the blade: hair there is lifted and cut at the guard height
 const GUARD_RATE = 25;        // motorised telescoping comb (guard) speed, mm/s
@@ -1357,7 +1357,7 @@ function segAt(sg, s) {
   let lo = 0, hi = c.length-1; while (hi - lo > 1) { const m = (lo+hi) >> 1; if (c[m] <= s) lo = m; else hi = m; }
   const a = P_[lo], b = P_[Math.min(hi, P_.length-1)], t = clamp((s - c[lo])/Math.max(1e-9, c[hi]-c[lo]), 0, 1);
   const [x, z] = ortho(V.lerp(a.x, b.x, t), V.lerp(a.z, b.z, t));
-  return {p: V.lerp(a.p, b.p, t), x, z, g: a.g !== undefined ? lerp(a.g, b.g, t) : undefined,
+  return {p: V.lerp(a.p, b.p, t), x, z, g: a.g !== undefined ? lerp(a.g, b.g, t) : undefined, s: lerp(a.s ?? 0, b.s ?? 0, t),
     vmax: Math.min(a.vmax ?? 9, b.vmax ?? 9, sg.v ?? 9), th: a.th, ph: a.ph};
 }
 const sliceSeg = (sg, s0) => ({base: sg.base || sg, s0: (sg.s0 || 0) + s0, len: sg.len - s0, kind: sg.kind, v: sg.v});
@@ -1471,10 +1471,17 @@ let plan = null;
 function clearMM(p, x, z) { let d = 1e9;
   for (const q of [p, V.add(p, V.mul(x, W_BLADE/2)), V.sub(p, V.mul(x, W_BLADE/2)), V.sub(p, V.mul(z, 0.3)), V.sub(p, V.mul(z, 0.7)), V.sub(p, V.mul(z, 1.2))]) d = Math.min(d, keepout(q)[0]);
   return d*IN_MM; }
+// near the ears and face the comb tip may not touch the scalp; where the style is long enough the comb floats s mm off it
+// (hair rises through the teeth and is cut at g + s), so the clipper stays ≥ dStop + 14 mm from the keep-out zones
+const FLOAT_MAX = 40, FLOAT_STEP = 4;
+function floatFor(q, n, x, z, Lt) {
+  for (let s = 0; s <= FLOAT_MAX; s += FLOAT_STEP) { if (s > 0 && Lt - s < 6) return null;
+    if (clearMM(V.add(q, V.mul(n, s*MM)), x, z) >= HC.dStop + 14) return s; }
+  return null; }
 function computeElig() {   // strands the clipper can reach without entering a keep-out margin
   let n = 0;
   for (let g = 0; g < G; g++) { const r = roots[g], z = V.mul(r.n, -1), t = grain.subarray(g*3, g*3+3), x = V.nrm(V.cross(r.n, t));
-    elig[g] = clearMM(r.q, x, z) >= HC.dStop + 14 ? 1 : 0; n += elig[g]; }
+    elig[g] = floatFor(r.q, r.n, x, z, Ltgt[g]) != null ? 1 : 0; n += elig[g]; }
   return n;
 }
 // can the robot hold the tool here (head-local ≈ world at the nominal head pose) with the comb at g mm?
@@ -1548,23 +1555,26 @@ function planIteration() {
   const strokes = [];
   for (const pts0 of raw) {
     const pts = HC.against ? pts0 : pts0.slice().reverse().map(p => ({...p, t: V.mul(p.t, -1)}));
-    const S_ = pts.map(p => {
-      // plan with the tool axis the robot can actually reach: a 5-DOF machine cannot tilt out of its meridian plane
-      let z = V.mul(p.n, -1);
+    // tool frame per sample: plan with the tool axis the robot can actually reach (a 5-DOF machine cannot tilt out of
+    // its meridian plane); near keep-outs the comb floats off the scalp (smallest safe standoff, widened over ±4 samples)
+    const F_ = pts.map(p => { let z = V.mul(p.n, -1);
       if (RB && RB.dof < 6) { const eP = V.nrm(V.cross([0,1,0], [p.p[0], 0, p.p[2] + 0.06])); z = V.nrm(V.sub(z, V.mul(eP, V.dot(z, eP)))); }
-      const nz = V.mul(z, -1), x = V.nrm(V.cross(nz, p.t));
+      const x = V.nrm(V.cross(V.mul(z, -1), p.t)); return {z, x, s: floatFor(p.p, p.n, x, z, 1e9)}; });
+    const sF = F_.map((_, i) => { let m = 0; for (let j = Math.max(0, i-4); j <= Math.min(F_.length-1, i+4); j++) m = Math.max(m, F_[j].s ?? 99); return m; });
+    const S_ = pts.map((p0, i) => {
+      const {z, x} = F_[i], sm = sF[i] > FLOAT_MAX ? FLOAT_MAX : sF[i], p = {...p0, p: V.add(p0.p, V.mul(p0.n, sm*MM))};
       // guard: every root under the blade is cut to g + (its depth below the guard tip along the tool axis); choose g so
       // that none of them ends up shorter than its command (scalp curvature and tilt are accounted for, not ignored)
       let gm = 1;
       for (let k = 0; k < G; k++) { const d = V.sub(roots[k].q, p.p);   // every strand under the blade, reachable or not
-        if (d[0]*d[0]+d[1]*d[1]+d[2]*d[2] > 0.16) continue;   // cull beyond 48 mm (footprint diagonal is ≈ 45 mm)
+        if (d[0]*d[0]+d[1]*d[1]+d[2]*d[2] > 0.16 + 0.7*sm*MM) continue;   // cull beyond 48 mm (+ standoff) — the footprint diagonal is ≈ 45 mm
         // the comb's footprint (blade width × teeth ahead of the blade) plus 2–2.5 mm for tracking and roll error.
         // A strand ends at the lowest guard it sees while in the teeth; taking the max over this window gives exactly
         // its command whether the style gets longer or shorter along the stroke (only extrema are conservative)
         const dt = V.dot(d, p.t);
-        if (Math.abs(V.dot(d, x)) <= W_BLADE/2 + 2.5*MM && dt >= -2*MM && dt <= COMB_D + 2*MM && Math.abs(V.dot(d, p.n)) < 0.06)
+        if (Math.abs(V.dot(d, x)) <= W_BLADE/2 + 2.5*MM && dt >= -2*MM && dt <= COMB_D + 2*MM && Math.abs(V.dot(d, p.n)) < 0.06 + sm*MM)
           gm = Math.max(gm, cmd[k] - (V.dot(d, z) + 0.004)*IN_MM); }
-      return {p: p.p, n: p.n, t: p.t, x, z, th: p.th, ph: p.ph, g: clamp(gm, 1, GUARD_MAX)}; });
+      return {p: p.p, n: p.n, t: p.t, x, z, th: p.th, ph: p.ph, s: sm, g: clamp(gm, 1, GUARD_MAX)}; });
     let run = []; const flush = () => { if (run.length >= 5) strokes.push(run); run = []; };
     for (const s of S_) { if (clearMM(s.p, s.x, s.z) >= HC.dStop + 14 && reachable(s.p, s.z, s.g)) run.push(s); else flush(); } flush();
   }
@@ -1580,7 +1590,7 @@ function planIteration() {
   const reached = new Uint8Array(G);
   for (const pts of strokes) for (const sm of pts) { const y = V.cross(sm.z, sm.x);
     for (const k of need) { if (reached[k]) continue; const d = V.sub(roots[k].q, sm.p);
-      if (Math.abs(V.dot(d, sm.x)) <= W_BLADE/2 && Math.abs(V.dot(d, y)) <= 0.03 && Math.abs(V.dot(d, sm.n)) < 0.06) reached[k] = 1; } }
+      if (Math.abs(V.dot(d, sm.x)) <= W_BLADE/2 && Math.abs(V.dot(d, y)) <= 0.03 && Math.abs(V.dot(d, sm.n)) < 0.06 + sm.s*MM) reached[k] = 1; } }
   for (const k of need) if (!reached[k]) elig[k] = 0;
   // order round the head (right side front→back, then left) so the base axis sweeps once
   const key = st => { const ph = st[0].ph; return ph >= 0 ? ph : 10 - ph; };
@@ -1598,7 +1608,8 @@ const exe = {running: false, stop: null, done: false, jobs: [], ji: 0, queue: []
 function jobSegs(st, from) {
   const a = st.pts[0], e = st.pts[st.pts.length-1], near = V.len(V.sub(from.p, a.p)) < 0.6, so = near ? 0.1 : SO;
   const pre = {p: V.add(a.p, V.mul(a.n, so)), x: a.x, z: a.z}, out = {p: V.add(e.p, V.mul(e.n, 0.12)), x: e.x, z: e.z};
-  return [transitSeg(from, pre), lineSeg(pre, a, 'approach', 0.3), st.seg, lineSeg(e, out, 'retract', 0.5)];
+  const mid = {p: V.add(a.p, V.mul(a.n, Math.min(so, 0.21))), x: a.x, z: a.z};
+  return [transitSeg(from, pre), ...(so > 0.21 ? [lineSeg(pre, mid, 'approach', 0.3)] : []), lineSeg(mid, a, 'approach', 0.1), st.seg, lineSeg(e, out, 'retract', 0.5)];
 }
 function nextSeg() {
   if (!exe.queue.length) {
@@ -1629,7 +1640,7 @@ function recover() {
   const sg = exe.seg;
   if (sg && sg.kind === 'cut') { const s0 = Math.max(0, exe.s - 0.12), r = sliceSeg(sg, s0), a = segAt(r, 0), n = V.mul(a.z, -1);
     const pre = {p: V.add(a.p, V.mul(n, 0.1)), x: a.x, z: a.z};
-    q.push(transitSeg(up, pre), lineSeg(pre, a, 'approach', 0.25), r);
+    q.push(transitSeg(up, pre), lineSeg(pre, a, 'approach', 0.1), r);
   } else if (sg && sg.kind === 'scan') q.push(sg);
   else if (sg && sg.kind !== 'dwell') { const r = sliceSeg(sg, exe.s), a = segAt(r, 0); q.push(transitSeg(up, {p: a.p, x: a.x, z: a.z}), r); }
   exe.queue = [...q, ...exe.queue]; exe.seg = null; exe.o = 0; exe.recT = 1.2; exe.retracts++;
@@ -1714,7 +1725,7 @@ function estVec() {
 let RB = null, toolCaps = [];
 const MISHAP_F = 5;   // N: a press the client would notice (a clipper guard normally rests at 1–3 N)
 let annoy = 0, mishapT = 0, ouchT = 0;
-const M_ = {mishaps: 0, shake: 0, estE: 0, F: 0, Fmax: 0, Fd: 0, d: 999, dName: '', trN: 0, trE2: 0, trN2: 0, trMax: 0, stops: 0, tilt2: 0, delta: 0, cutT: 0};
+const M_ = {pen: 0, penB: 0, mishaps: 0, shake: 0, estE: 0, F: 0, Fmax: 0, Fd: 0, d: 999, dName: '', trN: 0, trE2: 0, trN2: 0, trMax: 0, stops: 0, tilt2: 0, delta: 0, cutT: 0};
 exe.retracts = 0;
 function latch(reason) { if (exe.stop) return; exe.stop = reason; M_.stops++;
   const f = RB.f, p = toLocal(head.R, head.T, f.p), x = mtv3(head.R, colOf(f.R, 0)), z = mtv3(head.R, colOf(f.R, 2));
@@ -1735,13 +1746,21 @@ function hcStep(h) {
   const est = poseFromVec(exe.eF.map((v, i) => lerp(exe.eS[i], v, exe.wT)));
   { const c = [0, 0.92, -0.06], e0 = poseFromVec(ev), e = V.len(V.sub(toWorld(head.R, head.T, c), toWorld(e0.R, e0.T, c)))*IN_MM; M_.estE += (e - M_.estE)*Math.min(1, h/0.5); }
   // admittance on the scalp normal: regulate the contact force to F_d (F = K·δ + D·δ̇, saturated)
-  if (cutting) exe.o = clamp(exe.o + clamp((M_.F - HC.Fd)*0.08, -0.12, 0.12)*h, -0.045, 0.06);
+  if (cutting && !(exe.pose.s > 0)) exe.o = clamp(exe.o + clamp((M_.F - HC.Fd)*0.08, -0.12, 0.12)*h, -0.045, 0.06);
   else exe.o += (0 - exe.o)*Math.min(1, 4*h);
   const P0 = exe.stop && exe.stopPose ? exe.stopPose : exe.pose, nL = V.mul(P0.z, -1), pl = V.add(P0.p, V.mul(nL, exe.stop ? 0 : exe.o));
-  const pd = toWorld(est.R, est.T, pl), Rd = mul3(est.R, fromCols(P0.x, V.cross(P0.z, P0.x), P0.z));
-  let vff = exe.pd ? V.mul(V.sub(pd, exe.pd), 1/h) : [0,0,0]; const vl = V.len(vff); if (vl > 0.9) vff = V.mul(vff, 0.9/vl); exe.pd = pd;
+  let pd = toWorld(est.R, est.T, pl); const Rd = mul3(est.R, fromCols(P0.x, V.cross(P0.z, P0.x), P0.z));
+  let vff = exe.pd && V.len(V.sub(pd, exe.pd)) < 0.02 ? V.mul(V.sub(pd, exe.pd), 1/h) : [0,0,0];   // a target jump is not a velocity const vl = V.len(vff); if (vl > 0.9) vff = V.mul(vff, 0.9/vl); exe.pd = pd;
   exe.vf = exe.vf ? V.lerp(exe.vf, vff, Math.min(1, 25*h)) : vff; vff = exe.vf;   // smooth feed-forward: no kicks at path vertices
   const f0 = fk(RB, RB.q);
+  // approach-speed cap: whatever the target does (a resume, a replanned stroke, a jump in the head estimate), the tool may only
+  // close a position error TOWARD the client at ≤ 18 mm/s once within 30 mm of it; sideways/outward corrections and the
+  // feed-forward that tracks the moving head are not limited
+  { const d0 = clientSD(f0.p);
+    if (d0 < 0.25) { const ee = 0.01, nC = V.nrm([0,1,2].map(i => { const a = f0.p.slice(), b = f0.p.slice(); a[i] += ee; b[i] -= ee; return clientSD(a) - clientSD(b); }));
+      const cap = 0.15, vin = -V.dot(vff, nC); if (vin > cap) vff = V.add(vff, V.mul(nC, vin - cap));   // feed-forward toward the client
+      const e = V.sub(pd, f0.p), ein = -V.dot(e, nC), capE = Math.max(0, cap - Math.max(0, vin))/20;   // + correction toward it
+      if (ein > capE) pd = V.add(pd, V.mul(nC, ein - capE)); } }
   let dq = exe.stop && !exe.stopPose ? new Array(RB.n).fill(0) : ikRate(RB, f0, pd, Rd, vff, 20, 14).dq;   // a stop backs off and holds clear
   // lookahead: if the next 60 ms of this command would bring the arm or tool body closer to the client than 10 mm
   // (and closer than now), hold still instead — whatever the IK is chasing
@@ -1759,9 +1778,10 @@ function hcStep(h) {
   // everything physical below uses the TRUE head pose
   const R = head.R, T = head.T, tcpL = toLocal(R, T, f.p), xL = mtv3(R, colOf(f.R, 0)), yL = mtv3(R, colOf(f.R, 1)), zL = mtv3(R, colOf(f.R, 2));
   const sd = sdfSample(tcpL[0], tcpL[1], tcpL[2]) ? sD : 1;
-  const delta = Math.max(0, -sd), dmm = delta*IN_MM, ddot = (dmm - M_.delta)/h; M_.delta = dmm;
+  const [penTip, penOth] = toolPen(f); M_.pen = Math.max(M_.pen || 0, penTip); M_.penB = Math.max(M_.penB || 0, penOth);
+  const delta = Math.max(0, -sd), dmm = Math.max(penTip, penOth), ddot = (dmm - M_.delta)/h; M_.delta = dmm;
   M_.F = dmm > 0 ? Math.max(0, K_SCALP*dmm + C_SCALP*ddot) : 0; M_.Fmax = Math.max(M_.Fmax, M_.F);
-  if (sd < RB.g + 0.15) clipperCut(tcpL, xL, yL, zL, delta, cutting);
+  if (sd < RB.g + 0.15 + FLOAT_MAX*MM) clipperCut(tcpL, xL, yL, zL, delta, cutting);
   // speed & separation monitoring on proximity distance to the keep-out zones
   let dmin = 1e9, nm = '';
   for (const q of [f.p, V.sub(f.p, V.mul(colOf(f.R, 2), 0.3)), f.fl]) { const [d, n] = keepout(toLocal(R, T, q)); if (d < dmin) { dmin = d; nm = n; } }
@@ -1770,7 +1790,7 @@ function hcStep(h) {
   const linkTouch = linkHit(f);
   // mishaps: any firm touch annoys the client (frown, squint, flush, "Ouch!") and the robot backs off
   mishapT -= h; ouchT -= h; annoy = Math.max(0, annoy - h/3);
-  const hurt = M_.F > MISHAP_F || M_.d < 2 || linkTouch;
+  const hurt = M_.F > MISHAP_F || M_.d < 2 || linkTouch || penOth > 0.5;
   if (hurt && mishapT <= 0) {
     M_.mishaps++; mishapT = 1.5; annoy = 1; ouchT = 1.8;
     const away = V.nrm(V.sub(head.T, f.p)); head.anims.push({a: 'flinch', t: 0, d: V.mul(away, 10*MM), r: 0});
@@ -1781,6 +1801,7 @@ function hcStep(h) {
     if (M_.d < HC.dStop) latch(`Protective stop: ${nm} within ${HC.dStop} mm`);
     if (M_.F > HC.Fmax) latch(`Protective stop: contact force ${M_.F.toFixed(1)} N > ${HC.Fmax} N`);
     if (linkTouch) latch('Protective stop: arm touched the client');
+    if (penOth > 0.5) latch('Protective stop: clipper body touched the client');
   }
   // vibration: tool acceleration above ≈3 Hz (smooth moves score 0), as the equivalent displacement amplitude at 10 Hz
   if (exe.p2) { const acc = [0,1,2].map(i => (f.p[i] - 2*exe.p1[i] + exe.p2[i])/(h*h)); if (!exe.alp) exe.alp = acc.slice();
@@ -1795,6 +1816,26 @@ function hcStep(h) {
   const zW = colOf(f.R, 2);
   toolCaps = [{a: V.sub(f.p, V.mul(zW, RB.g + 0.03)), b: f.fl, r: 0.17}, {a: f.fl, b: f.O[f.O.length-1], r: 0.12}];
 }
+// the whole clipper as sample points: comb tip bar (the only part allowed to touch the scalp), comb sides, blade head,
+// body. Physics, the contact force, the mishap check and the motion lookahead all use every one of them, not just the TCP
+function toolPts(f, g = RB.g) {
+  const x = colOf(f.R, 0), y = colOf(f.R, 1), z = colOf(f.R, 2), fl = f.fl, W = W_BLADE, out = [];
+  const at = (a, bx, by, kind) => out.push([kind, V.add(V.add(V.add(fl, V.mul(z, a)), V.mul(x, bx)), V.mul(y, by))]);
+  for (let i = -2; i <= 2; i++) for (const sy of [-0.05, 0.05]) at(TOOL_L0 + g, i*W/4, sy, 0);
+  for (const fr of [0.15, 0.5, 0.85]) for (const sx of [-1, 0, 1]) for (const sy of [-0.05, 0.05]) at(TOOL_L0 + fr*g, sx*W/2, sy, 1);
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) { at(TOOL_L0, sx*0.2, sy*0.055, 2); at(TOOL_L0 - 0.06, sx*0.2, sy*0.055, 2);
+    for (const a of [0, 0.28, TOOL_L0 - 0.06]) at(a, sx*0.17, sy*0.125, 2); }
+  return out;
+}
+// signed distance (u) of a world point to the client: head SDF, then shoulders / torso
+function clientSD(p) { const l = toLocal(head.R, head.T, p), B = head.pos; let d = 9;
+  if (sdfSample(l[0], l[1], l[2])) d = sD;
+  if (gridSample(BG, p[0]-B[0], p[1]-B[1], p[2]-B[2])) d = Math.min(d, sD);
+  return d; }
+// deepest penetration: [tip bar (mm), any other part of the clipper (mm)]
+function toolPen(f) { let tip = 0, oth = 0;
+  for (const [k, p] of toolPts(f)) { const pen = -clientSD(p)*IN_MM; if (k === 0) tip = Math.max(tip, pen); else oth = Math.max(oth, pen); }
+  return [tip, oth]; }
 // clearance (u) of the arm links, flange and tool body to the client (head & shoulders), true pose
 function clearance(f) {
   const pts = [...f.O, f.fl], R = head.R, T = head.T, B = head.pos, rad = f.rad; let c = 9;
@@ -1802,9 +1843,7 @@ function clearance(f) {
     const p = V.lerp(pts[i-1], pts[i], k/3), l = toLocal(R, T, p), r = 0.8*rad[Math.min(i-1, rad.length-1)];
     if (sdfSample(l[0], l[1], l[2])) c = Math.min(c, sD - r);
     if (gridSample(BG, p[0]-B[0], p[1]-B[1], p[2]-B[2])) c = Math.min(c, sD - r); }
-  const z = colOf(f.R, 2);   // clipper body (beyond the comb), which must never be pushed into the client
-  for (const t of [0.2, 0.45]) { const p = V.sub(f.p, V.mul(z, RB.g + 0.05 + t)), l = toLocal(R, T, p);
-    if (sdfSample(l[0], l[1], l[2])) c = Math.min(c, sD - 0.15); }
+  for (const [k, p] of toolPts(f)) if (k === 2) c = Math.min(c, clientSD(p));   // blade head and body: never near the client
   return c;
 }
 function linkHit(f) {
@@ -1822,10 +1861,10 @@ function clipperCut(tcpL, xL, yL, zL, delta, cutting) {
   const g = RB.g, vmm = exe.v*IN_MM;
   for (let k = 0; k < G; k++) {
     const r = roots[k].q, dx = r[0]-tcpL[0], dy = r[1]-tcpL[1], dz = r[2]-tcpL[2];
-    if (dx*dx+dy*dy+dz*dz > 0.09) continue;
+    if (dx*dx+dy*dy+dz*dz > 0.25) continue;
     const ab = dx*xL[0]+dy*xL[1]+dz*xL[2]; if (Math.abs(ab) > W_BLADE/2) continue;
     const as = dx*yL[0]+dy*yL[1]+dz*yL[2]; if (as < -0.5*MM || as > COMB_D) continue;   // in the teeth: from the blade line up to the comb depth ahead
-    const az = dx*zL[0]+dy*zL[1]+dz*zL[2]; if (az > 0.12 || az < -0.06) continue;
+    const az = dx*zL[0]+dy*zL[1]+dz*zL[2]; if (az > 0.12 + FLOAT_MAX*MM || az < -0.06) continue;
     // what the robot expects: its own kinematics predict this strand's cut length (guard + root depth + compression);
     // the scan later compares against this prediction, so only unexplained error is learned as bias
     if (cutting && elig[k]) { const pred = (g + az + 0.004 + delta)*IN_MM; cov[k] = 1; belief[k] = Math.min(belief[k], pred + bias); cutG[k] = cutG[k] < 0 ? pred : Math.min(cutG[k], pred); }
@@ -1853,7 +1892,7 @@ function resetRobot() {
 function resetRun() {
   Object.assign(exe, {running: false, stop: null, done: false, jobs: [], ji: 0, queue: [], seg: null, s: 0, v: 0, pose: homePose(), pd: null,
     o: 0, si: 0, ssm: 1, t: 0, retracts: 0, recT: 0, iter: 0, scanP: -1, msg: '', eF: null, p1: null, p2: null, alp: null, vf: null, stopPose: null, lastNeed: null, mishapJi: -1, mishapN: 0, abandoned: 0});
-  Object.assign(M_, {F: 0, Fmax: 0, trN: 0, trE2: 0, trN2: 0, trMax: 0, stops: 0, tilt2: 0, cutT: 0, mishaps: 0, shake: 0});
+  Object.assign(M_, {F: 0, Fmax: 0, trN: 0, trE2: 0, trN2: 0, trMax: 0, stops: 0, tilt2: 0, cutT: 0, mishaps: 0, shake: 0, pen: 0, penB: 0});
   annoy = 0; plan = null;
 }
 function startRun() {
@@ -2004,7 +2043,7 @@ function buildGallery() {
     b.onclick = () => { if (locked() || !models[i]) return; HC.style = i; setTarget(); syncSeg(); drawMap(); };
     galEl.append(b); });
 }
-function setTarget() { if (models[HC.style]) Ltgt.set(models[HC.style].L); else Ltgt.fill(0); }
+function setTarget() { if (models[HC.style]) Ltgt.set(models[HC.style].L); else Ltgt.fill(0); if (elig) computeElig(); }
 document.querySelectorAll('.seg').forEach(el => el.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || el.classList.contains('busy')) return;
   const k = el.dataset.k, v = b.dataset.v; HC[k] = isNaN(+v) ? v : +v;
@@ -2038,7 +2077,8 @@ function updatePanel() {
   statusEl.className = 'status' + (exe.stop ? ' bad' : exe.running ? ' on' : '');
   const nJobs = exe.jobs.length;
   statusEl.textContent = exe.stop ? exe.stop + '. The clipper backed away; check on the client, then Resume.'
-    : exe.done ? exe.msg + ' Strands around the ears and hairline are left for manual detailing.'
+    : exe.done ? exe.msg + (() => { let m = 0; for (let g = 0; g < G; g++) if (!elig[g] && L0[g]*IN_MM > Ltgt[g] + TOL && segL[g]*S*IN_MM > Ltgt[g] + TOL) m++;
+        return m ? ` ${m} strands too close to the ears or face for the clipper are left for manual detailing.` : ''; })()
     : exe.running ? (exe.seg && exe.seg.kind === 'scan' ? `Scanning the hair (pass ${exe.iter + 1})…`
         : `Pass ${exe.iter} · stroke ${Math.min(exe.ji, nJobs)}/${nJobs} · ${exe.seg ? PH[exe.seg.kind] : '—'}`) + (exe.ssm < 0.999 ? ` · slowed to ${Math.round(exe.ssm*100)}% near the ${M_.dName}` : '')
     : exe.iter > 0 ? 'Paused' : `Pick a style, then Start: the robot scans the hair, compares it with the model and cuts until they match.`;
@@ -2060,6 +2100,8 @@ function updatePanel() {
     stat('Tracking RMS', M_.trN ? `${tr.toFixed(1)} (normal ${trn.toFixed(1)}) mm` : '—', tr > 3 ? 'bad' : '') +
     stat('Arm vibration', `${M_.shake.toFixed(2)} mm`, M_.shake > 0.5 ? 'bad' : '') +
     stat('Contact force', `${M_.F.toFixed(1)} N (max ${M_.Fmax.toFixed(1)})`, M_.Fmax > MISHAP_F ? 'bad' : '') +
+    stat('Scalp press (comb tip)', `max ${M_.pen.toFixed(1)} mm`, M_.pen > 4 ? 'bad' : '') +
+    stat('Clipper body into client', M_.penB > 0.05 ? `${M_.penB.toFixed(1)} mm` : 'never', M_.penB > 0.05 ? 'bad' : '') +
     stat('Guard', mm(RB ? RB.g*IN_MM : 0)) +
     stat('Keep-out distance', `${M_.d > 500 ? '—' : mm(M_.d, 0)} ${M_.dName}`) +
     stat('Blade tilt RMS', M_.trN ? `${(Math.sqrt(M_.tilt2/M_.trN)*180/Math.PI).toFixed(1)}°` : '—') +
