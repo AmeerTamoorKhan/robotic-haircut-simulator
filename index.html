@@ -59,6 +59,17 @@ input:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-of
 #map{display:block;width:100%;height:auto;aspect-ratio:1;background:#17171a;border:1px solid var(--line);border-radius:10px}
 .legend{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11.5px;color:var(--dim);margin:6px 0 4px}.legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px;vertical-align:0}
 .met{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 10px;margin:8px 0 0;font-size:12.5px}
+.gallery{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+.card{display:flex;flex-direction:column;background:#202024;border:1px solid var(--line);border-radius:10px;padding:0;overflow:hidden;cursor:pointer;color:var(--dim);font:inherit;font-size:11px;text-align:left;line-height:1.3}
+.card canvas{width:100%;height:auto;aspect-ratio:1;display:block;background:#17171a}
+.card span{padding:6px 8px 8px}.card b{display:block;color:var(--ink);font-size:13px;font-weight:600;margin-bottom:1px}
+.card:hover{border-color:#4a4a50}.card .ph{aspect-ratio:1;display:grid;place-items:center;font-size:11px;color:var(--dim);background:#17171a}.card:disabled{cursor:default}
+.card[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}.card[aria-pressed=true] b{color:var(--acc)}
+#badge{position:fixed;left:14px;top:14px;padding:8px 12px;border-radius:10px;background:rgba(22,22,26,.82);border:1px solid var(--line);font-size:13px;color:var(--dim);backdrop-filter:blur(8px);transition:border-color .2s,color .2s}
+#badge b{color:var(--ink);font-size:18px;margin-right:4px;font-variant-numeric:tabular-nums}
+#badge.hot{border-color:#e0533d;color:#f08a76}#badge.hot b{color:#f08a76}
+#ouch{position:fixed;left:0;top:0;pointer-events:none;opacity:0;transition:opacity .15s;background:#fff;color:#1a1208;font-weight:700;padding:6px 11px;border-radius:12px 12px 12px 2px;font-size:15px;margin-top:-34px}
+#ouch.on{opacity:1}
 .met dt{color:var(--dim)}.met dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}.met dd.bad{color:#f08a76}.met dd.good{color:#7fd08f}
 .btns.top{margin-top:12px}
 #ring{position:fixed;display:none;pointer-events:none;border:1.5px solid rgba(255,255,255,.35);border-radius:50%;transform:translate(-50%,-50%);width:80px;height:80px;transition:border-color .15s}
@@ -83,21 +94,20 @@ body.min #ui{display:none}body.min #show{display:block}
 <div class="btns top"><button id="runB" class="pri">Start haircut</button><button id="resumeB" disabled>Resume</button></div>
 <div class="btns"><button id="resetB">New client</button><button id="flinchB">Flinch now</button></div>
 <p id="status" class="status">Ready</p>
-<canvas id="map" width="262" height="262" aria-label="Top view of the scalp: each dot is a simulated strand, coloured by length error"></canvas>
-<p class="legend"><i style="background:#5fbf74"></i>±2 mm <i style="background:#e7c35a"></i>long <i style="background:#56708f"></i>uncut <i style="background:#e0533d"></i>over-cut <i style="background:#3a3936"></i>manual</p>
+<canvas id="map" width="262" height="262" aria-label="Top view of the scalp: each dot is a strand, coloured by how far it is from the model; arrows show stroke direction"></canvas>
+<p class="legend"><span><i style="background:#38d96b"></i>matches model</span><span><i style="background:#ffb33f"></i>too long</span><span><i style="background:#ff3820"></i>much too long</span><span><i style="background:#4080ff"></i>too short</span><span><i style="background:#3a3936"></i>manual</span></p>
 <dl id="met" class="met"></dl>
+
+<h2>Target style</h2>
+<div id="gallery" class="gallery" data-lock aria-label="Hairstyle models: pick the one to cut"></div>
+<div class="btns"><button class="tog" id="grainT">Cut against the grain</button><button class="tog" id="heatT">Error heat map</button></div>
+<div class="row"><label for="hcSpeed">Stroke speed</label><input type="range" id="hcSpeed" data-hc="speed" min="20" max="120" step="5"><output></output></div>
+<div class="row" data-lock><label for="hcOverlap">Overlap</label><input type="range" id="hcOverlap" data-hc="overlap" min="0.1" max="0.6" step="0.05"><output></output></div>
 
 <h2>Robot</h2>
 <div class="seg" data-k="robot" data-lock><button data-v="arm">Overhead arm</button><button data-v="ring">Ring gantry</button></div>
 <div class="seg" data-k="dof" data-lock><button data-v="5">5-DOF</button><button data-v="6">6-DOF</button></div>
 <dl id="joints" class="met mono"></dl>
-
-<h2>Haircut</h2>
-<div class="seg seg4" data-k="style" data-lock><button data-v="0">Buzz</button><button data-v="1">Crew</button><button data-v="2">Fade</button><button data-v="3">Undercut</button></div>
-<div class="seg seg3" data-k="pattern" data-lock><button data-v="0">Meridian</button><button data-v="1">Raster</button><button data-v="2">Contour</button></div>
-<div class="btns one" data-lock><button class="tog" id="roughT">Roughing pass first (+8 mm)</button></div>
-<div class="row"><label for="hcSpeed">Stroke speed</label><input type="range" id="hcSpeed" data-hc="speed" min="20" max="120" step="5"><output></output></div>
-<div class="row" data-lock><label for="hcOverlap">Overlap</label><input type="range" id="hcOverlap" data-hc="overlap" min="0.1" max="0.6" step="0.05"><output></output></div>
 
 <h2>Client and tracking</h2>
 <div class="row"><label for="hcMotion">Head sway</label><input type="range" id="hcMotion" data-hc="motion" min="0" max="12" step="0.5"><output></output></div>
@@ -113,14 +123,16 @@ body.min #ui{display:none}body.min #show{display:block}
 
 <h2>Hair</h2>
 <div class="sw" id="sw"></div>
-<div class="row"><label for="length">Start length</label><input type="range" id="length" min="0.5" max="2.4" step="0.1" value="1.1"><output></output></div>
+<div class="row"><label for="length">Start length</label><input type="range" id="length" min="1.0" max="3.0" step="0.1" value="2.0"><output></output></div>
 <div class="row"><label for="wave">Waves</label><input type="range" id="wave" min="0" max="1" step="0.01" value="0.2"><output></output></div>
 <div class="row"><label for="curl">Curl</label><input type="range" id="curl" min="0" max="1" step="0.01" value="0"><output></output></div>
 <div class="row"><label for="density">Strands</label><input type="range" id="density" min="4000" max="80000" step="2000" value="40000"><output></output></div>
 <div class="row"><label for="lightA">Key light</label><input type="range" id="lightA" min="-3.14" max="3.14" step="0.01" value="0.75"><output></output></div>
-<p class="help"><b>Drag</b> orbit · <b>Right / Shift-drag</b> move the client's head · <b>Ctrl-drag</b> turn it · <b>Scroll</b> zoom. A clipper with a motorised guard combs hair up and cuts it to the guard height; the robot follows the head through a delayed, noisy pose sensor.</p>
+<p class="help"><b>Drag</b> orbit · <b>Right / Shift-drag</b> move the client's head (try pushing it into the clipper) · <b>Ctrl-drag</b> turn it · <b>Scroll</b> zoom. The robot only knows the hair through its camera scans: it compares them with the chosen model, cuts against the grain where the hair is too long, and rescans until they match.</p>
 </div>
 </aside>
+<div id="badge" aria-live="polite"><b id="mishaps">0</b> mishaps</div>
+<div id="ouch" role="status">Ouch!</div>
 <script>
 {
 // ---------------------------------------------------------------- setup
@@ -150,7 +162,7 @@ const COLORS = [
   ['Sand',[0.12,0.078,0.046],'#8c6a4c'],['Dark blonde',[0.28,0.18,0.085],'#9c7a4c'],['Golden',[0.52,0.36,0.16],'#c9a160'],
   ['Platinum',[0.72,0.65,0.52],'#e2d6bf'],['Silver',[0.46,0.46,0.48],'#b8b8bc'],
 ];
-const P = {grab:false, eyes:true, skin:1, eye:3, length:1.1, wave:0.2, curl:0, frizz:0.1, clump:0.55, density:40000, stiff:0.25, damp:0.35, fric:0.2, vol:0.3, grav:1, wind:0, lightA:0.75, color:4, idle:false};
+const P = {grab:false, eyes:true, skin:1, eye:3, length:2.0, wave:0.2, curl:0, frizz:0.1, clump:0.55, density:40000, stiff:0.25, damp:0.35, fric:0.2, vol:0.3, grav:1, wind:0, lightA:0.75, color:4, idle:false};
 const mob = matchMedia('(max-width:600px), (pointer:coarse)').matches;
 if (mob) { P.density = 16000; document.getElementById('density').value = 16000; }
 
@@ -586,15 +598,32 @@ void main(){ vec2 q=(vUv-vec2(0.42,0.62)); q.x*=uAsp; float r=length(q);
   o=vec4(c,1.0); }`);
 
 // --- head (skin) / neck
+const ANNOY_GLSL = `uniform float uAnn;
+// annoyed face: upper lids roll down over the eyes (squint), brows pull down and together, mouth corners drop
+vec3 annoy(vec3 p){
+  if(uAnn<0.001) return p;
+  float X=abs(p.x), s=p.x<0.0?-1.0:1.0;
+  vec3 E=vec3(s*EX,EY,EZ), r=p-E; float rl=length(r);
+  float wl=smoothstep(LID_R+0.05,LID_R+0.006,rl)*smoothstep(0.17,0.11,abs(X-EX))*smoothstep(-0.03,0.01,r.z);
+  float a=(r.y>0.0? 0.27 : -0.14)*uAnn*wl, c=cos(a), sn=sin(a);
+  r=vec3(r.x, r.y*c-r.z*sn, r.y*sn+r.z*c); p=E+r;
+  float wb=exp(-pow((X-0.13)/0.11,2.0)-pow((p.y-0.21)/0.075,2.0))*smoothstep(0.45,0.6,p.z);
+  p.y-=uAnn*0.032*wb*(1.0-0.5*smoothstep(0.08,0.3,X)); p.x-=s*uAnn*0.014*wb;
+  float wm=exp(-pow((X-0.15)/0.055,2.0)-pow((p.y+0.522)/0.05,2.0)-pow((p.z-0.70)/0.08,2.0));
+  p.y-=uAnn*0.042*wm;
+  return p;
+}`;
 const meshVS = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm;
 uniform mat4 uVP; uniform mat3 uR; uniform vec3 uT;
+${GLSL_EYE}
+${ANNOY_GLSL}
 out vec3 vW; out vec3 vN; out vec3 vL; out vec3 vNL;
-void main(){ vW=uR*aPos+uT; vN=uR*aNrm; vL=aPos; vNL=aNrm; gl_Position=uVP*vec4(vW,1.0); }`;
+void main(){ vW=uR*annoy(aPos)+uT; vN=uR*aNrm; vL=aPos; vNL=aNrm; gl_Position=uVP*vec4(vW,1.0); }`;
 const meshP = prog(meshVS, `#version 300 es
 precision highp float; ${COMMON}
 in vec3 vW; in vec3 vN; in vec3 vL; in vec3 vNL; out vec4 o;
-uniform vec3 uBase, uHair, uKey, uRim, uCam, uKeyL, uBodyY; uniform int uIsHead;
+uniform vec3 uBase, uHair, uKey, uRim, uCam, uKeyL, uBodyY; uniform int uIsHead; uniform float uAnn, uScanY;
 float hs(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
   return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y); }
@@ -658,9 +687,11 @@ void main(){
   vec3 trans=vec3(0.9,0.22,0.1)*pow(max(0.0,dot(-V,L)),2.0)*ear*0.6;
   vec3 F2=normalize(uCam-vW+vec3(0.0,1.5,0.0));                      // soft fill from the camera side
   vec3 fill=wrapD(dot(N,F2),vec3(0.5,0.3,0.2))*0.45*vec3(0.9,0.95,1.05);
+  if(uIsHead==1) base=mix(base, base*vec3(1.22,0.7,0.7), uAnn*0.65*exp(-pow(length(vec2(abs(q.x)-0.32,q.y+0.14))/0.15,2.0))*smoothstep(0.25,0.5,q.z));
   vec3 c=base*diff*vec3(2.1,2.0,1.85) + vec3(spec)*vec3(2.0,1.95,1.9)*(1.0-brow*0.8)
         + base*(fill+(0.14+0.06*N.y))*ao + base*rim*vec3(0.6,0.7,0.9)*0.8 + base*trans;
   c*=mix(1.0,ao,0.6);
+  if(uIsHead==1) c+=vec3(0.25,0.95,1.0)*exp(-pow((vW.y-uScanY)/0.022,2.0))*0.9;
   o=vec4(pow(aces(c*1.05),vec3(1.0/2.2)),1.0);
 }`);
 // --- eyes
@@ -699,8 +730,8 @@ precision highp float; precision highp sampler2D; ${COMMON}
 layout(location=0) in float aT;
 layout(location=1) in vec3 aG; layout(location=2) in vec3 aW; layout(location=3) in vec3 aOff; layout(location=4) in vec4 aRnd; layout(location=5) in float aEdge;
 uniform sampler2D uGuides; uniform mat4 uVP; uniform mat3 uHeadR; uniform mat3 uHeadRT; uniform vec3 uHeadT; uniform vec3 uHR;
-uniform float uCurl, uCurlF, uFrizz, uClump, uWave; uniform vec3 uKey, uBodyP;
-out vec3 vPos; out vec3 vTan; out float vT; out float vSh; out float vAO; out float vTone; out float vSeed; out float vA;
+uniform float uCurl, uCurlF, uFrizz, uClump, uWave; uniform vec3 uKey, uBodyP; uniform sampler2D uErr;
+out vec3 vPos; out vec3 vTan; out float vT; out float vSh; out float vAO; out float vTone; out float vSeed; out float vA; out float vErr; out float vEl;
 const int NP=${NP};
 vec3 gp(int g,int i){ return texelFetch(uGuides, ivec2(clamp(i,0,NP-1),g),0).xyz; }
 float guideLen(int g){ return texelFetch(uGuides, ivec2(0,g),0).w; }
@@ -761,13 +792,17 @@ void main(){
   if(disc>0.0 && -Bq>0.0) shd*=mix(1.0,0.12,smoothstep(0.0,0.08*A,disc));
   vSh=shd; vAO=exp(-densAt(p)*0.022);
   vA=(1.0-smoothstep(0.82,1.0,aT))*0.92*mix(0.45*smoothstep(0.0,0.06,aT),1.0,aEdge);
+  vec2 e0=texelFetch(uErr,ivec2(int(aG.x),0),0).rg, e1=texelFetch(uErr,ivec2(int(aG.y),0),0).rg, e2=texelFetch(uErr,ivec2(int(aG.z),0),0).rg;
+  vErr=aW.x*e0.r+aW.y*e1.r+aW.z*e2.r; vEl=aW.x*e0.g+aW.y*e1.g+aW.z*e2.g;
   gl_Position=uVP*vec4(p,1.0);
 }`,
 `#version 300 es
 precision highp float;
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0); }
-in vec3 vPos; in vec3 vTan; in float vT; in float vSh; in float vAO; in float vTone; in float vSeed; in float vA; out vec4 o;
-uniform vec3 uHair, uKey, uRim, uCam, uHeadC;
+in vec3 vPos; in vec3 vTan; in float vT; in float vSh; in float vAO; in float vTone; in float vSeed; in float vA; in float vErr; in float vEl; out vec4 o;
+uniform vec3 uHair, uKey, uRim, uCam, uHeadC; uniform float uHeat, uScanY;
+vec3 heat(float e){ if(e<-2.5) return vec3(0.25,0.5,1.0); if(e<=2.5) return vec3(0.22,0.85,0.42);
+  float t=clamp((e-2.5)/25.0,0.0,1.0); return vec3(1.0,mix(0.85,0.22,t),mix(0.25,0.12,t)); }
 vec3 kk(vec3 T, vec3 L, vec3 V, vec3 Nh, vec3 base, float spark){
   float TL=dot(T,L); float sTL=sqrt(max(0.0,1.0-TL*TL));
   float wrap=clamp(dot(Nh,L)*0.5+0.5,0.0,1.0);
@@ -789,6 +824,8 @@ void main(){
         +kk(T,uRim,V,Nh,base,1.0)*vec3(0.55,0.65,0.85)*0.8;
   c+=base*0.35*vec3(0.85,0.9,1.0);
   c*=vAO*mix(0.75,1.0,smoothstep(0.0,0.25,vT));
+  if(uHeat>0.0) c=mix(c, heat(vErr)*(0.35+0.55*vSh)*vAO, uHeat*0.85*clamp(vEl,0.0,1.0));
+  c+=vec3(0.25,0.95,1.0)*exp(-pow((vPos.y-uScanY)/0.022,2.0))*1.4;
   o=vec4(pow(aces(c*1.1),vec3(1.0/2.2)),vA);
 }`);
 
@@ -894,8 +931,10 @@ function buildFuzz() {
 const fuzzP = prog(`#version 300 es
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aTan; layout(location=2) in float aT; layout(location=3) in float aKind;
 uniform mat4 uVP; uniform mat3 uR; uniform vec3 uT;
+${GLSL_EYE}
+${ANNOY_GLSL}
 out vec3 vW; out vec3 vTan; out float vT; out float vKind;
-void main(){ vW=uR*aPos+uT; vTan=uR*aTan; vT=aT; vKind=aKind; gl_Position=uVP*vec4(vW,1.0); }`,
+void main(){ vW=uR*annoy(aPos)+uT; vTan=uR*aTan; vT=aT; vKind=aKind; gl_Position=uVP*vec4(vW,1.0); }`,
 `#version 300 es
 precision highp float;
 in vec3 vW; in vec3 vTan; in float vT; in float vKind; out vec4 o;
@@ -1115,23 +1154,17 @@ function gauss() { let u = 0, v = 0; while (u === 0) u = Math.random(); while (v
 function ortho(x, z) { z = V.nrm(z); let xx = V.sub(x, V.mul(z, V.dot(x, z))); if (V.len(xx) < 1e-6) xx = Math.abs(z[1]) < 0.9 ? V.cross([0,1,0], z) : V.cross([1,0,0], z); return [V.nrm(xx), z]; }
 
 // ---------------------------------------------------------------- settings
-const HC = {style: 2, pattern: 0, rough: true, speed: 50, overlap: 0.3, robot: 'arm', dof: 6,
-  motion: 2, latency: 100, predict: true, imu: true, retractInn: true, flinches: false, dSlow: 40, dStop: 8, Fmax: 8, Fd: 1.5};
+const HC = {style: 2, against: true, heat: true, speed: 50, overlap: 0.3, robot: 'arm', dof: 6,
+  motion: 2, latency: 100, predict: true, imu: true, retractInn: true, flinches: false, dSlow: 40, dStop: 8, Fmax: 8, Fd: 1.0};
 const W_BLADE = 46*MM;        // clipper blade width
 const COMB_D = 7*MM;          // half-depth of the guard teeth along the stroke (where hair is lifted and cut)
-const GUARD_RATE = 20;        // motorised guard actuator speed, mm/s
+const GUARD_RATE = 25;        // motorised telescoping comb (guard) speed, mm/s
+const GUARD_MAX = 100;        // mm: comb-and-cut head lifts hair up to 100 mm
 const TOOL_L0 = 0.62;         // flange → blade along the tool axis (74 mm); the guard adds its length g beyond the blade
 const K_SCALP = 0.8, C_SCALP = 0.02;   // scalp contact: N/mm, N·s/mm (soft tissue over bone)
 
 // ---------------------------------------------------------------- style: target length field L*(θ, φ) on the scalp
 // e = normalised distance from the hairline (0) to the crown (1)
-const STYLES = [
-  ['Buzz',     e => 12],
-  ['Crew',     e => lerp(6, 10 + 20*sstep(0.35, 0.62, e), sstep(0.0, 0.12, e))],
-  ['Fade',     e => 3 + 27*sstep(0.04, 0.62, e)],
-  ['Undercut', e => 6 + 29*sstep(0.45, 0.53, e)],
-];
-const targetMM = (th, ph) => STYLES[HC.style][1](clamp(1 - th/maxPolar(ph), 0, 1));
 const dirTP = (th, ph) => [Math.sin(th)*Math.sin(ph), Math.cos(th), Math.sin(th)*Math.cos(ph)];
 function skinAt(u) { const q = projectToSurface([CR[0]+u[0]*CRR[0], CR[1]+u[1]*CRR[1], CR[2]+u[2]*CRR[2]], 0);
   sdfSample(q[0], q[1], q[2]); return {q, n: [sNx, sNy, sNz]}; }
@@ -1161,10 +1194,9 @@ function initCutState() {
     const r = roots[g], b = g*NP*3, n = r.n;
     let t = [rest[b+3]-rest[b], rest[b+4]-rest[b+1], rest[b+5]-rest[b+2]]; t = V.nrm(V.sub(t, V.mul(n, V.dot(t, n))));
     grain.set(t, g*3);
-    Ltgt[g] = targetMM(r.polar, Math.atan2(r.u[0], r.u[2]));
   }
 }
-function cutGuide(g, Ln) {
+function cutGuide(g, Ln, silent) {
   const b = g*NP, Lold = segL[g]*S;
   const cum = new Float32Array(NP);
   for (let i = 1; i < NP; i++) { const j = (b+i)*3; cum[i] = cum[i-1] + Math.hypot(pos[j]-pos[j-3], pos[j+1]-pos[j-2], pos[j+2]-pos[j-1]); }
@@ -1178,13 +1210,16 @@ function cutGuide(g, Ln) {
   for (let i = 0; i < NP; i++) { const s = sN*i/S, p = at(pos, s), v = at(vel, s); np.set(p, i*3); nv.set(v, i*3); }
   pos.set(np, b*3); prd.set(np, b*3); vel.set(nv, b*3);
   segL[g] = Ln/S;
-  // new rest shape: a straight cantilever leaving the follicle ~55° from the skin normal, leaning along the grain
+  // new rest shape: short hair is a straight cantilever leaving the follicle ~55° from the skin normal (along the grain);
+  // long hair keeps its drape. The blend follows the cantilever droop δ/L ≈ 1000·L³ (L in m): w = 1/(1 + 4·δ/L)
   const r = roots[g], n = r.n, t = [grain[g*3], grain[g*3+1], grain[g*3+2]], a = 55*Math.PI/180;
   const d = V.nrm(V.add(V.mul(n, Math.cos(a)), V.mul(t, Math.sin(a)))), r0 = [rest[b*3], rest[b*3+1], rest[b*3+2]];
-  for (let i = 1; i < NP; i++) rest.set(V.add(r0, V.mul(d, i*Ln/S)), (b+i)*3);
+  const w = 1/(1 + 4000*Math.pow(Ln*0.12, 3)), l0 = toLocal(head.R, head.T, [np[0], np[1], np[2]]);
+  for (let i = 1; i < NP; i++) { const li = toLocal(head.R, head.T, [np[i*3], np[i*3+1], np[i*3+2]]);
+    rest.set(V.lerp(V.add(r0, V.sub(li, l0)), V.add(r0, V.mul(d, i*Ln/S)), w), (b+i)*3); }
   margin[g] = Math.min(margin0[g], 0.3*Ln + 0.003);
   kG[g] = stiffFor(Ln);
-  if (tail.length > 1) spawnClipping(tail, tv);
+  if (tail.length > 1 && !silent) spawnClipping(tail, tv);
 }
 
 // ---------------------------------------------------------------- clippings (falling cut hair)
@@ -1236,21 +1271,21 @@ function fragStep(h) {
 // Both families keep their first axis vertical through the head centre, so a meridian stroke lies in one arm plane.
 // 5-DOF variants drop the azimuthal wrist tilt (3T + 2R: position, tilt in the meridian plane, blade roll).
 const ROBOTS = {
-  arm: {name: 'Overhead arm', base: [0, 4.0, -0.06], toolDir: [0, -1, 0], toolR: [1,0,0, 0,0,-1, 0,1,0],
-    rad: [0.24, 0.21, 0.17, 0.13, 0.11, 0.1],
+  arm: {name: 'Overhead arm', base: [0, 4.5, -0.06], toolDir: [0, -1, 0], toolR: [1,0,0, 0,0,-1, 0,1,0],
+    rad: [0.34, 0.29, 0.23, 0.17, 0.14, 0.12],
     joints: [
       {t: 'R', ax: [0,1,0], off: [0,0,0],     lim: [-6.3, 6.3], v: 1.3, a: 5,  name: 'J1 base yaw'},
       {t: 'R', ax: [0,0,1], off: [0,-0.45,0], lim: [-0.5, 3.1], v: 1.3, a: 5,  name: 'J2 shoulder'},
-      {t: 'R', ax: [0,0,1], off: [0,-2.8,0],  lim: [-3.0, -0.05], v: 1.8, a: 6, name: 'J3 elbow'},   // elbow bends outward only
-      {t: 'R', ax: [0,0,1], off: [0,-2.7,0],  lim: [-3.0, 3.0], v: 2.4, a: 8,  name: 'J4 wrist pitch'},
+      {t: 'R', ax: [0,0,1], off: [0,-3.2,0],  lim: [-3.0, -0.05], v: 1.8, a: 6, name: 'J3 elbow'},   // elbow bends outward only
+      {t: 'R', ax: [0,0,1], off: [0,-3.1,0],  lim: [-3.0, 3.0], v: 2.4, a: 8,  name: 'J4 wrist pitch'},
       {t: 'R', ax: [1,0,0], off: [0,-0.25,0], lim: [-2.2, 2.2], v: 2.4, a: 8,  name: 'J5 wrist tilt', six: true},
       {t: 'R', ax: [0,1,0], off: [0,-0.25,0], lim: [-6.3, 6.3], v: 3.0, a: 10, name: 'J6 blade roll'},
     ]},
-  ring: {name: 'Ring gantry', base: [0, 3.0, -0.06], toolDir: [-1, 0, 0], toolR: [0,0,-1, 0,1,0, 1,0,0], ringR: 2.4,
+  ring: {name: 'Ring gantry', base: [0, 3.4, -0.06], toolDir: [-1, 0, 0], toolR: [0,0,-1, 0,1,0, 1,0,0], ringR: 2.9,
     joints: [
-      {t: 'R', ax: [0,1,0],  off: [0,0,0],     lim: [-50, 50],   v: 1.2, a: 4,  name: 'θ ring'},
-      {t: 'P', ax: [0,-1,0], off: [2.4,0,0],   lim: [0, 4.6],    v: 0.9, a: 4,  name: 'z carriage'},
-      {t: 'P', ax: [-1,0,0], off: [0,0,0],     lim: [-0.2, 2.4], v: 0.9, a: 4,  name: 'r radial'},
+      {t: 'R', ax: [0,1,0],  off: [0,0,0],     lim: [-50, 50],   v: 1.5, a: 5,  name: 'θ ring'},
+      {t: 'P', ax: [0,-1,0], off: [2.9,0,0],   lim: [0, 5.2],    v: 1.6, a: 7,  name: 'z carriage'},
+      {t: 'P', ax: [-1,0,0], off: [0,0,0],     lim: [-0.3, 2.9], v: 1.6, a: 7,  name: 'r radial'},
       {t: 'R', ax: [0,0,1],  off: [0,0,0],     lim: [-0.8, 2.2], v: 2.4, a: 8,  name: 'Pitch'},
       {t: 'R', ax: [0,1,0],  off: [-0.15,0,0], lim: [-1.3, 1.3], v: 2.4, a: 8,  name: 'Tilt', six: true},
       {t: 'R', ax: [1,0,0],  off: [-0.12,0,0], lim: [-6.3, 6.3], v: 3.0, a: 10, name: 'Blade roll'},
@@ -1267,7 +1302,7 @@ function fk(rb, q) {
     p = V.add(p, mv3(R, j.off)); const a = mv3(R, j.ax); O.push(p); A.push(a);
     if (j.t === 'R') R = mul3(R, rotAxis(j.ax, q[i])); else p = V.add(p, V.mul(a, q[i])); }
   const tcp = V.add(p, V.mul(mv3(R, rb.D.toolDir), TOOL_L0 + rb.g));
-  return {O, A, fl: p, Rf: R, p: tcp, R: mul3(R, rb.D.toolR)};
+  return {O, A, fl: p, Rf: R, p: tcp, R: mul3(R, rb.D.toolR), rad: rb.D.rad || [0.1, 0.08, 0.07, 0.08, 0.08, 0.08]};
 }
 function solveN(M, b) { const n = b.length;
   for (let c = 0; c < n; c++) { let piv = c; for (let r = c+1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[piv][c])) piv = r;
@@ -1346,78 +1381,217 @@ function transitSeg(A, B) {
   return mkSeg(pts, 'transit', 0.9);
 }
 
-// ---------------------------------------------------------------- coverage planner
+// ---------------------------------------------------------------- style models (the 3D models the client picks from)
+// Each model is this client with a finished haircut, made the way a stylist/designer would make a 3D reference: cut the hair
+// to the look and let it settle. The robot never uses these recipes: it only scans the finished model.
+const STYLE_RECIPES = [
+  ['Buzz',        'Even 12 mm all over',               (e, a) => 12],
+  ['Skin fade',   '3 mm at the neckline to 30 mm',     (e, a) => 3 + 27*sstep(0.04, 0.62, e)],
+  ['Pixie',       '18 mm nape, 55 mm crown, fringe',   (e, a) => Math.max(lerp(18, 55, sstep(0.05, 0.7, e)), a < 0.7 && e < 0.5 ? 60 : 0)],
+  ['Mullet',      'Short top and sides, long back',    (e, a) => lerp(25, 85, sstep(1.8, 2.5, a)*(1 - sstep(0.35, 0.65, e)))],
+  ['Shag',        'Choppy layers, 50–85 mm, fringe',   (e, a) => a < 0.7 && e < 0.45 ? 60 : lerp(85, 50, sstep(0.2, 0.8, e))],
+  ['Long layers', 'Soft layers, 75–90 mm',             (e, a) => lerp(90, 75, sstep(0.5, 1.0, e))],
+];
+let models = [], hideRobot = false, modelJob = 0;
+const modelsReady = () => models.length === STYLE_RECIPES.length;
+function buildModelsAsync() {
+  const job = ++modelJob; models = []; buildGallery(); syncSeg();
+  const step = () => { if (job !== modelJob) return;
+    models.push(buildModel(models.length)); buildGallery(); syncSeg();
+    if (models.length === HC.style + 1) { setTarget(); drawMap(); }
+    if (!modelsReady()) setTimeout(step, 40); else updatePanel(); };
+  setTimeout(step, 60);
+}
+function buildModel(i) {
+  const save = [pos, vel, prd, rest, segL, margin, kG].map(a => a.slice());
+  {
+    const [name, blurb, fn] = STYLE_RECIPES[i];
+    for (let g = 0; g < G; g++) { const r = roots[g], L = fn(clamp(1 - r.polar/r.mp, 0, 1), Math.abs(Math.atan2(r.u[0], r.u[2])))*MM; if (L < segL[g]*S) cutGuide(g, L, true); }
+    for (let k = 0; k < 90; k++) simStep(1/120, false);
+    const m = {name, blurb, L: Float32Array.from({length: G}, (_, g) => segL[g]*S*IN_MM), thumb: renderThumb()};
+    [pos, vel, prd, rest, segL, margin, kG].forEach((a, k) => a.set(save[k]));
+    uploadGuides();
+    return m;
+  }
+}
+function renderThumb() {
+  uploadGuides();
+  const sv = {th: cam.th, ph: cam.ph, dist: cam.dist, tgt: cam.tgt.slice(), user: cam.user};
+  Object.assign(cam, {th: 1.2, ph: 0.14, dist: 6.0, tgt: [0, 0.1, 0], user: true}); hideRobot = true;
+  render();
+  // crop a square around the projected head (the view is offset to make room for the panel)
+  const k = cv.width/innerWidth, c0 = project(...toWorld(head.R, head.T, [0, 0.12, -0.05])), c1 = project(...toWorld(head.R, head.T, [0, 1.05, -0.05]));
+  const s = 2.3*Math.hypot(c1[0]-c0[0], c1[1]-c0[1])*k, c = document.createElement('canvas'); c.width = c.height = 168;
+  c.getContext('2d').drawImage(cv, c0[0]*k - s/2, c0[1]*k - s*0.5, s, s, 0, 0, 168, 168);
+  Object.assign(cam, sv); hideRobot = false;
+  return c;
+}
+
+// ---------------------------------------------------------------- camera: multi-view strand scan
+// A camera ring reconstructs the visible strands: length per strand (±2% ± 0.6 mm) and growth direction at the root (±6°).
+// Long hair hides what lies under it (dropouts grow with length); missing strands are filled in from their scalp neighbours.
+let obsL, obsGrain, belief, nbr, cutG, lastBelief, bias = 0;
+const TOL = 2.5;          // mm: a strand is "done" when within this of the model
+const SCAN_T = 1.6;       // s: scan duration (robot parked)
+function initPerception() {
+  obsL = new Float32Array(G); obsGrain = new Float32Array(G*3); belief = new Float32Array(G); cutG = new Float32Array(G).fill(-1); lastBelief = new Float32Array(G);
+  nbr = [];
+  for (let g = 0; g < G; g++) { const q = roots[g].q, d = [];
+    for (let k = 0; k < G; k++) if (k !== g) { const r = roots[k].q, dd = (r[0]-q[0])**2 + (r[1]-q[1])**2 + (r[2]-q[2])**2; if (dd < 0.04) d.push([dd, k]); }
+    d.sort((a, b) => a[0] - b[0]); nbr.push(d.slice(0, 8).map(x => x[1])); }
+  bias = 0; scanHair(true);
+}
+function scanHair(first) {
+  const seen = new Uint8Array(G), R = head.R;
+  for (let g = 0; g < G; g++) {
+    const L = segL[g]*S*IN_MM;
+    if (Math.random() < clamp((L - 40)/250, 0, 0.45)) continue;   // occluded by longer hair on top
+    seen[g] = 1; obsL[g] = Math.max(0.5, L*(1 + 0.02*gauss()) + 0.6*gauss());
+    const b = g*NP*3, n = roots[g].n;
+    let t = mtv3(R, [pos[b+6]-pos[b], pos[b+7]-pos[b+1], pos[b+8]-pos[b+2]]);
+    t = V.sub(t, V.mul(n, V.dot(t, n))); if (V.len(t) < 1e-6) t = [grain[g*3], grain[g*3+1], grain[g*3+2]];
+    t = V.nrm(V.add(V.nrm(t), V.mul(V.nrm(V.cross(n, t)), 0.1*gauss())));   // ±6° direction noise
+    obsGrain.set(t, g*3);
+  }
+  for (let it = 0; it < 3; it++) for (let g = 0; g < G; g++) { if (seen[g]) continue;   // fill dropouts from neighbours
+    let s = 0, n = 0, t = [0,0,0]; for (const k of nbr[g]) if (seen[k]) { s += obsL[k]; n++; t = V.add(t, obsGrain.subarray(k*3, k*3+3)); }
+    if (n) { obsL[g] = s/n; obsGrain.set(V.nrm(t), g*3); seen[g] = 2; } }
+  for (let g = 0; g < G; g++) if (!seen[g]) { obsL[g] = belief[g] || L0[g]*IN_MM; obsGrain.set(grain.subarray(g*3, g*3+3), g*3); }
+  // learn the cutting bias: what length did strands we cut actually come out at, vs the guard we used?
+  if (!first) { const r = [];
+    for (let g = 0; g < G; g++) if (cutG[g] > 0 && obsL[g] < lastBelief[g] - 1) r.push(obsL[g] - cutG[g]);
+    if (r.length > 20) { r.sort((a, b) => a - b); bias = clamp(0.5*bias + 0.5*r[r.length >> 1], -3, 4); } }
+  belief.set(obsL); lastBelief.set(obsL); cutG.fill(-1);
+  scanned = true;
+}
+let scanned = false;
+
+// ---------------------------------------------------------------- closed-loop planner: cut only where the scan says "too long"
 let plan = null;
 function clearMM(p, x, z) { let d = 1e9;
   for (const q of [p, V.add(p, V.mul(x, W_BLADE/2)), V.sub(p, V.mul(x, W_BLADE/2)), V.sub(p, V.mul(z, 0.3)), V.sub(p, V.mul(z, 0.7)), V.sub(p, V.mul(z, 1.2))]) d = Math.min(d, keepout(q)[0]);
   return d*IN_MM; }
-function curvesFor() {
-  const wEff = W_BLADE*(1 - HC.overlap), curves = [];
-  if (HC.pattern < 2) {   // meridians: right side front → back, then left side front → back; raster alternates direction
-    const nM = Math.max(8, Math.ceil(2*Math.PI*0.8/wEff)), phs = Array.from({length: nM}, (_, k) => -Math.PI + (k + 0.5)*2*Math.PI/nM);
-    const order = [...phs.filter(p => p >= 0).sort((a,b) => a-b), ...phs.filter(p => p < 0).sort((a,b) => b-a)];
-    order.forEach((ph, k) => { const th0 = maxPolar(ph) - 0.03, th1 = 0.1, n = Math.ceil((th0 - th1)/0.022);
-      const c = Array.from({length: n+1}, (_, i) => [lerp(th0, th1, i/n), ph]); if (HC.pattern === 1 && k % 2) c.reverse(); curves.push(c); });
-  } else {                // contours: rings at a constant normalised distance from the hairline, alternating direction
-    const de = wEff/(0.82*maxPolar(Math.PI));
-    for (let e = 0.035, k = 0; e < 0.86; e += de, k++) { const nS = Math.max(24, Math.ceil(160*(1-e))), c = [];
-      for (let i = 0; i <= nS; i++) { const ph = Math.PI - 2*Math.PI*i/nS; c.push([maxPolar(ph)*(1-e), ph]); }
-      if (k % 2) c.reverse(); curves.push(c); }
-  }
-  return curves;
+function computeElig() {   // strands the clipper can reach without entering a keep-out margin
+  let n = 0;
+  for (let g = 0; g < G; g++) { const r = roots[g], z = V.mul(r.n, -1), t = grain.subarray(g*3, g*3+3), x = V.nrm(V.cross(r.n, t));
+    elig[g] = clearMM(r.q, x, z) >= HC.dStop + 14 ? 1 : 0; n += elig[g]; }
+  return n;
 }
-function strokesFor(offMM) {
-  const out = [];
-  for (const c of curvesFor()) {
-    const S_ = c.map(([th, ph]) => { const s = skinAt(dirTP(th, ph)); return {th, ph, q: s.q, n: s.n}; });
-    const pts = S_.map((s, i) => {
-      const a = S_[Math.max(0, i-1)].q, b = S_[Math.min(S_.length-1, i+1)].q, dir = V.nrm(V.sub(b, a));
-      const z = V.mul(s.n, -1), x = V.nrm(V.cross(s.n, dir));
-      // guard = longest target under the 46 mm blade (no over-cutting: L ≥ L* − ε); overlap trims the rest
-      let gmax = targetMM(s.th, s.ph);
-      for (const k of [-0.5, -0.25, 0.25, 0.5]) { const [t2, p2] = thph(V.add(s.q, V.mul(x, k*W_BLADE))); gmax = Math.max(gmax, targetMM(t2, p2)); }
-      return {p: s.q, n: s.n, x, z, th: s.th, ph: s.ph, g: clamp(gmax + offMM, 1, 45)};
-    });
-    // split where the tool would come too close to a keep-out zone
-    let run = [];
-    const flush = () => { if (run.length >= 6) out.push(run); run = []; };
-    for (const p of pts) { if (clearMM(p.p, p.x, p.z) >= HC.dStop + 14) run.push(p); else flush(); }
-    flush();
-  }
-  // speed limit from the guard actuator: |dg/ds|·v ≤ guard rate
-  return out.map(pts => { for (let i = 0; i < pts.length; i++) { const a = pts[Math.max(0, i-1)], b = pts[Math.min(pts.length-1, i+1)];
-      const ds = V.len(V.sub(b.p, a.p)) || 1e-6, dg = Math.abs(b.g - a.g)/ds; pts[i].vmax = dg > 1e-6 ? 0.8*GUARD_RATE*MM/(dg*MM) : 9;
-      // the first (vertical) axis turns at ≤ 1 rad/s: azimuthal speed ≤ ω·r, with r the distance from that axis
-      const az = Math.abs(V.dot(V.sub(b.p, a.p), V.nrm(V.cross([0,1,0], [pts[i].p[0], 0, pts[i].p[2] + 0.06]))))/ds, r = Math.hypot(pts[i].p[0], pts[i].p[2] + 0.06);
-      if (az > 0.2) pts[i].vmax = Math.min(pts[i].vmax, 0.8*r/az); }
-    return {pts, seg: mkSeg(pts, 'cut')}; });
+// can the robot hold the tool here (head-local ≈ world at the nominal head pose) with the comb at g mm?
+function reachable(p, z, gmm) {
+  const L = TOOL_L0 + gmm*MM, D = ROBOTS[HC.robot];
+  if (HC.robot === 'arm') { const J = D.joints, sh = [D.base[0], D.base[1] + J[1].off[1], D.base[2]], a = -J[2].off[1], b = -J[3].off[1];
+    const W = V.sub(p, V.mul(z, L + 0.5)), d = V.len(V.sub(W, sh));
+    return d < 0.93*(a + b) && d > 0.7 && W[1] < sh[1] - 0.2; }
+  const W = V.sub(p, V.mul(z, L + 0.27)), rx = W[0] - D.base[0], rz = W[2] - D.base[2], rw = Math.hypot(rx, rz);
+  const ein = rw > 1e-6 ? [-rx/rw, 0, -rz/rw] : [1, 0, 0], pitch = Math.atan2(-z[1], V.dot(z, ein));
+  return D.ringR - rw > -0.25 && D.ringR - rw < 2.85 && D.base[1] - W[1] > 0.05 && D.base[1] - W[1] < 5.15 && pitch > -0.75 && pitch < 2.15;
 }
-function makePlan() {
-  const passes = [];
-  if (HC.rough) passes.push({name: 'Roughing', off: 8});
-  passes.push({name: 'Finishing', off: 0});
-  passes.forEach(p => p.strokes = strokesFor(p.off));
-  // eligible strands: roots that a finishing-pass footprint passes over (the rest is left for manual detailing)
-  const fin = passes[passes.length-1].strokes;
-  elig.fill(0);
-  for (const st of fin) for (const p of st.pts) {
-    const y = V.cross(p.z, p.x);
-    for (let g = 0; g < G; g++) { if (elig[g]) continue; const r = roots[g].q, d = V.sub(r, p.p);
-      if (d[0]*d[0]+d[1]*d[1]+d[2]*d[2] > 0.09) continue;
-      if (Math.abs(V.dot(d, p.x)) <= W_BLADE/2 && Math.abs(V.dot(d, y)) <= 0.03 && Math.abs(V.dot(d, p.z)) < 0.06) elig[g] = 1; }
-  }
-  for (let g = 0; g < G; g++) Ltgt[g] = targetMM(roots[g].polar, Math.atan2(roots[g].u[0], roots[g].u[2]));
-  const jobs = []; passes.forEach((p, pi) => p.strokes.forEach((st, si) => jobs.push({pass: pi, stroke: st, si})));
-  plan = {passes, jobs};
-  return plan;
+function grainAt(q) {   // measured growth direction around a scalp point (inverse-distance over the nearest strands)
+  let best = [], t = [0,0,0];
+  for (let k = 0; k < G; k++) { const r = roots[k].q, d = (r[0]-q[0])**2 + (r[1]-q[1])**2 + (r[2]-q[2])**2;
+    if (best.length < 6) { best.push([d, k]); best.sort((a, b) => a[0] - b[0]); } else if (d < best[5][0]) { best[5] = [d, k]; best.sort((a, b) => a[0] - b[0]); } }
+  for (const [d, k] of best) { const w = 1/(d + 1e-4); t = V.add(t, V.mul(obsGrain.subarray(k*3, k*3+3), w)); }
+  return t;
 }
-function homePose() {   // above and behind the crown, tool pointing down at the head
+// trace a streamline on the scalp; sign −1 walks AGAINST the hair's growth (the way a clipper cuts), +1 with it
+function trace(q0, sign, maxSteps) {
+  const pts = []; let q = q0, prev = null;
+  for (let i = 0; i < maxSteps; i++) {
+    const s = skinAt(dirOf(q)); q = s.q;
+    let t = V.mul(grainAt(q), sign); t = V.sub(t, V.mul(s.n, V.dot(t, s.n)));
+    if (V.len(t) < 0.15) break; t = V.nrm(t);
+    if (prev && V.dot(t, prev) < 0.55) break;   // the flow splits (parting) or swirls (whorl): end the stroke here
+    const [th, ph] = thph(q);
+    if (i > 2 && (th > maxPolar(ph) - 0.015 || th < 0.04)) break;
+    pts.push({p: q, n: s.n, t, th, ph}); prev = t;
+    q = V.add(q, V.mul(t, 0.02));
+  }
+  // smooth the direction along the stroke (±3 samples) so the blade roll turns gently
+  const tS = pts.map((_, i) => { let a = [0,0,0]; for (let j = Math.max(0, i-3); j <= Math.min(pts.length-1, i+3); j++) a = V.add(a, pts[j].t); return a; });
+  pts.forEach((p, i) => { const t = V.sub(tS[i], V.mul(p.n, V.dot(tS[i], p.n))); if (V.len(t) > 1e-6) p.t = V.nrm(t); });
+  return pts;
+}
+// error vs the model, averaged over each strand's scalp neighbourhood: neighbouring strands share their true error,
+// so averaging 9 of them cuts the scan noise (≈ ±2% of length) about threefold before deciding what still needs cutting
+function smoothErr() {
+  const e = new Float32Array(G);
+  for (let g = 0; g < G; g++) { let s = belief[g] - Ltgt[g], n = 1;
+    for (const k of nbr[g]) if (elig[k]) { s += belief[k] - Ltgt[k]; n++; }
+    e[g] = s/n; }
+  return e;
+}
+function planIteration() {
+  const nE = elig.reduce((a, b) => a + b, 0), need = [], eS = smoothErr();
+  for (let g = 0; g < G; g++) if (elig[g] && eS[g] > TOL) need.push(g);
+  if (need.length <= Math.max(3, 0.015*nE)) return null;
+  if (exe.iter >= 8) return 'limit';
+  // guard command per strand: the model's length, +8 mm on hair still far too long (big removals cut noisily), − learned bias
+  const cmd = new Float32Array(G);
+  for (let g = 0; g < G; g++) cmd[g] = elig[g] ? Ltgt[g] + (belief[g] - Ltgt[g] > 25 ? 8 : 0) - bias : Ltgt[g] + 3;   // manual-zone strands: never below the model
+  // seed streamlines from the lowest uncovered strand that still needs cutting; trace against the grain past it
+  need.sort((a, b) => roots[b].polar - roots[a].polar);
+  const covered = new Uint8Array(G), wEff = W_BLADE*(1 - HC.overlap), raw = [];
+  for (const g of need) {
+    if (covered[g] || raw.length >= 90) continue;
+    const down = trace(roots[g].q, +1, 14), seed = down.length ? down[down.length-1].p : roots[g].q;
+    const pts = trace(seed, -1, 140);
+    if (pts.length < 5) { covered[g] = 1; continue; }
+    for (const p of pts) { const y = p.t, x = V.cross(p.n, y);
+      for (const k of need) { if (covered[k]) continue; const d = V.sub(roots[k].q, p.p);
+        if (Math.abs(V.dot(d, x)) <= wEff/2 && Math.abs(V.dot(d, y)) <= 0.015 && Math.abs(V.dot(d, p.n)) < 0.06) covered[k] = 1; } }
+    covered[g] = 1; raw.push(pts);
+  }
+  // samples: blade ⟂ motion; guard = largest command under the blade (never shorter than the model allows)
+  const strokes = [];
+  for (const pts0 of raw) {
+    const pts = HC.against ? pts0 : pts0.slice().reverse().map(p => ({...p, t: V.mul(p.t, -1)}));
+    const S_ = pts.map(p => {
+      // plan with the tool axis the robot can actually reach: a 5-DOF machine cannot tilt out of its meridian plane
+      let z = V.mul(p.n, -1);
+      if (RB && RB.dof < 6) { const eP = V.nrm(V.cross([0,1,0], [p.p[0], 0, p.p[2] + 0.06])); z = V.nrm(V.sub(z, V.mul(eP, V.dot(z, eP)))); }
+      const nz = V.mul(z, -1), x = V.nrm(V.cross(nz, p.t));
+      // guard: every root under the blade is cut to g + (its depth below the guard tip along the tool axis); choose g so
+      // that none of them ends up shorter than its command (scalp curvature and tilt are accounted for, not ignored)
+      let gm = 1;
+      for (let k = 0; k < G; k++) { const d = V.sub(roots[k].q, p.p);   // every strand under the blade, reachable or not
+        if (d[0]*d[0]+d[1]*d[1]+d[2]*d[2] > 0.16) continue;   // cull beyond 48 mm (footprint diagonal is ≈ 45 mm)
+        // footprint as a disc of radius ½·blade + 4 mm on the scalp: covers tracking, tilt and blade-roll deviations
+        // (the blade cuts hair up to the comb depth behind its line, which the disc also contains)
+        const dn = V.dot(d, p.n), dr2 = d[0]*d[0]+d[1]*d[1]+d[2]*d[2] - dn*dn;
+        if (dr2 <= (W_BLADE/2 + 4*MM)**2 && Math.abs(dn) < 0.06)
+          gm = Math.max(gm, cmd[k] - (V.dot(d, z) + 0.004)*IN_MM); }
+      return {p: p.p, n: p.n, t: p.t, x, z, th: p.th, ph: p.ph, g: clamp(gm, 1, GUARD_MAX)}; });
+    let run = []; const flush = () => { if (run.length >= 5) strokes.push(run); run = []; };
+    for (const s of S_) { if (clearMM(s.p, s.x, s.z) >= HC.dStop + 14 && reachable(s.p, s.z, s.g)) run.push(s); else flush(); } flush();
+  }
+  for (const pts of strokes) for (let i = 0; i < pts.length; i++) {   // speed limits: guard actuator rate, first-axis rate
+    const a = pts[Math.max(0, i-1)], b = pts[Math.min(pts.length-1, i+1)], ds = V.len(V.sub(b.p, a.p)) || 1e-6, dg = Math.abs(b.g - a.g)/ds;
+    pts[i].vmax = dg > 1e-6 ? 0.8*GUARD_RATE*MM/(dg*MM) : 9;
+    const az = Math.abs(V.dot(V.sub(b.p, a.p), V.nrm(V.cross([0,1,0], [pts[i].p[0], 0, pts[i].p[2] + 0.06]))))/ds, r = Math.hypot(pts[i].p[0], pts[i].p[2] + 0.06);
+    if (az > 0.2) pts[i].vmax = Math.min(pts[i].vmax, 0.8*r/az);
+    // blade roll rate: the wrist turns at ≤ 3 rad/s, so slow down where the stroke curves
+    const dpsi = Math.acos(clamp(V.dot(a.x, b.x), -1, 1))/ds;
+    if (dpsi > 1e-3) pts[i].vmax = Math.min(pts[i].vmax, 0.5*3/dpsi);
+  }
+  const reached = new Uint8Array(G);
+  for (const pts of strokes) for (const sm of pts) { const y = V.cross(sm.z, sm.x);
+    for (const k of need) { if (reached[k]) continue; const d = V.sub(roots[k].q, sm.p);
+      if (Math.abs(V.dot(d, sm.x)) <= W_BLADE/2 && Math.abs(V.dot(d, y)) <= 0.03 && Math.abs(V.dot(d, sm.n)) < 0.06) reached[k] = 1; } }
+  for (const k of need) if (!reached[k]) elig[k] = 0;
+  // order round the head (right side front→back, then left) so the base axis sweeps once
+  const key = st => { const ph = st[0].ph; return ph >= 0 ? ph : 10 - ph; };
+  strokes.sort((a, b) => key(a) - key(b));
+  const jobs = strokes.map((pts, si) => ({stroke: {pts, seg: mkSeg(pts, 'cut')}, si}));
+  return {strokes, jobs, need: need.length, nE};
+}
+function homePose() {   // above and behind the crown, tool pointing down at the head; also the scan pose
   return shellPose(V.nrm([0, 1, -0.5]), [1, 0, 0]);
 }
 
-// ---------------------------------------------------------------- executor (segment queue + recovery)
+// ---------------------------------------------------------------- executor: scan → plan → cut → scan … until the error is gone
 const exe = {running: false, stop: null, done: false, jobs: [], ji: 0, queue: [], seg: null, s: 0, v: 0, dwell: 0, pose: null, pd: null,
-  strokeId: 0, o: 0, pass: -1, si: 0, ssm: 1, gT: 20*MM, recT: 0, t: 0};
+  strokeId: 0, o: 0, si: 0, ssm: 1, gT: 20*MM, recT: 0, t: 0, iter: 0, scanP: -1, msg: ''};
 function jobSegs(st, from) {
   const a = st.pts[0], e = st.pts[st.pts.length-1], near = V.len(V.sub(from.p, a.p)) < 0.6, so = near ? 0.1 : SO;
   const pre = {p: V.add(a.p, V.mul(a.n, so)), x: a.x, z: a.z}, out = {p: V.add(e.p, V.mul(e.n, 0.12)), x: e.x, z: e.z};
@@ -1425,18 +1599,27 @@ function jobSegs(st, from) {
 }
 function nextSeg() {
   if (!exe.queue.length) {
-    if (exe.ji < exe.jobs.length) {
-      const jb = exe.jobs[exe.ji++]; if (jb.pass !== exe.pass) { exe.pass = jb.pass; cov.fill(0); }
-      exe.si = jb.si; exe.queue = jobSegs(jb.stroke, exe.pose);
-    } else if (!exe.homing) { exe.homing = true; exe.queue = [transitSeg(exe.pose, homePose())]; }
-    else { exe.seg = null; exe.running = false; exe.done = true; return; }
+    if (exe.ji < exe.jobs.length) { const jb = exe.jobs[exe.ji++]; exe.si = jb.si; exe.queue = jobSegs(jb.stroke, exe.pose); }
+    else { exe.jobs = []; exe.ji = 0; const hp = homePose();
+      exe.queue = [...(V.len(V.sub(exe.pose.p, hp.p)) > 0.02 ? [transitSeg(exe.pose, hp)] : []), {kind: 'scan', t: SCAN_T, len: 0}]; }
   }
   exe.seg = exe.queue.shift(); exe.s = 0; exe.v = 0;
   if (exe.seg.kind === 'cut') exe.strokeId++;
-  if (exe.seg.kind === 'dwell') exe.dwell = exe.seg.t;
+  if (exe.seg.kind === 'dwell' || exe.seg.kind === 'scan') exe.dwell = exe.seg.t;
+}
+function finishScan() {
+  scanHair(false); exe.scanP = -1;
+  const p = planIteration();
+  if (p === 'limit' || (p && !p.jobs.length)) { exe.done = true; exe.running = false; exe.seg = null; exe.queue = []; plan = null;
+    const eS = smoothErr(); let n = 0; for (let g = 0; g < G; g++) if (elig[g] && eS[g] > TOL) n++;
+    exe.msg = `Stopped after ${exe.iter} passes with ${n} strands still too long` + (HC.against ? '.' : ': a comb pushed with the grain slides over the hair.'); return; }
+  if (!p) { exe.done = true; exe.running = false; exe.seg = null; exe.queue = []; plan = null;
+    exe.msg = `Matches the model after ${exe.iter} cutting pass${exe.iter === 1 ? '' : 'es'}.`; return; }
+  exe.iter++; plan = p; exe.jobs = p.jobs; exe.ji = 0;
 }
 function nextGuard() { if (exe.seg && exe.seg.kind === 'cut') return null;
-  for (const s of exe.queue) if (s.kind === 'cut') return segAt(s, 0).g; return null; }
+  for (const s of exe.queue) if (s.kind === 'cut') return segAt(s, 0).g;
+  const jb = exe.jobs[exe.ji]; return jb ? jb.stroke.pts[0].g : null; }
 // retract along the scalp normal, wait, re-approach and redo the last 15 mm of the stroke
 function recover() {
   const cur = exe.pose, up = {p: V.sub(cur.p, V.mul(cur.z, 0.25)), x: cur.x, z: cur.z}, q = [lineSeg(cur, up, 'retract', 0.6), {kind: 'dwell', t: 0.8, len: 0}];
@@ -1444,14 +1627,17 @@ function recover() {
   if (sg && sg.kind === 'cut') { const s0 = Math.max(0, exe.s - 0.12), r = sliceSeg(sg, s0), a = segAt(r, 0), n = V.mul(a.z, -1);
     const pre = {p: V.add(a.p, V.mul(n, 0.1)), x: a.x, z: a.z};
     q.push(transitSeg(up, pre), lineSeg(pre, a, 'approach', 0.25), r);
-  } else if (sg && sg.kind !== 'dwell') { const r = sliceSeg(sg, exe.s), a = segAt(r, 0); q.push(transitSeg(up, {p: a.p, x: a.x, z: a.z}), r); }
+  } else if (sg && sg.kind === 'scan') q.push(sg);
+  else if (sg && sg.kind !== 'dwell') { const r = sliceSeg(sg, exe.s), a = segAt(r, 0); q.push(transitSeg(up, {p: a.p, x: a.x, z: a.z}), r); }
   exe.queue = [...q, ...exe.queue]; exe.seg = null; exe.o = 0; exe.recT = 1.2; exe.retracts++;
   nextSeg();
 }
 function exeStep(h) {
   if (!exe.seg) nextSeg(); if (!exe.seg) return;
   const sg = exe.seg;
-  if (sg.kind === 'dwell') { exe.dwell -= h; if (exe.dwell <= 0) nextSeg(); return; }
+  if (sg.kind === 'dwell' || sg.kind === 'scan') { exe.dwell -= h;
+    if (sg.kind === 'scan') exe.scanP = 1 - Math.max(0, exe.dwell)/sg.t;
+    if (exe.dwell <= 0) { if (sg.kind === 'scan') finishScan(); if (exe.running) nextSeg(); } return; }
   const pz = segAt(sg, exe.s), A = sg.kind === 'cut' ? 0.6 : 1.2;
   const vcap = sg.kind === 'cut' ? Math.min(pz.vmax, HC.speed*MM) : Math.min(pz.vmax, sg.v ?? 0.9);
   const vt = Math.min(vcap*exe.ssm, Math.sqrt(2*A*Math.max(0, sg.len - exe.s)));
@@ -1501,38 +1687,56 @@ function sensorStep(h) {
   // a jump the motion model can't explain (a flinch): retract first, re-plan later
   if ((kf.inn > 4 || Math.sqrt(ia) > 0.05) && HC.retractInn && exe.running && !exe.stop && exe.recT <= 0 && exe.seg && (exe.seg.kind === 'cut' || exe.seg.kind === 'approach')) recover();
 }
-function estPose() {
+function estPose() { return poseFromVec(estVec()); }
+const poseFromVec = e => { const R = mat3(e[3], e[4], e[5]); return {R, T: [0,1,2].map(i => e[i] + PIV[i] - (R[i*3]*PIV[0] + R[i*3+1]*PIV[1] + R[i*3+2]*PIV[2]))}; };
+function filter2(x, v, tgt, wn, h) { for (let i = 0; i < x.length; i++) { v[i] += (wn*wn*(tgt[i] - x[i]) - 2*wn*v[i])*h; x[i] += v[i]*h; } }
+function estVec() {
   const e = headVec();
   if (kf.ok) {
     for (let i = 0; i < 6; i++) e[i] = HC.predict ? kf.x[i] + kf.v[i]*(hcT - kf.tm) : kf.z[i];
     // IMU fusion: bridge the camera latency for rotation by integrating the gyro from the camera timestamp to now
     if (HC.imu) { const i0 = histIdx(kf.tm); for (let a = 0; a < 3; a++) e[3+a] = (HC.predict ? kf.x[3+a] : kf.z[3+a]) + gyroCum[a] - hG[i0*3+a]; }
   }
-  const R = mat3(e[3], e[4], e[5]);
-  return {R, T: [0,1,2].map(i => e[i] + PIV[i] - (R[i*3]*PIV[0] + R[i*3+1]*PIV[1] + R[i*3+2]*PIV[2]))};
+  return e;
 }
 
 // ---------------------------------------------------------------- control step (runs at the physics rate)
 let RB = null, toolCaps = [];
-const M_ = {estE: 0, F: 0, Fmax: 0, Fd: 0, d: 999, dName: '', trN: 0, trE2: 0, trN2: 0, trMax: 0, stops: 0, tilt2: 0, delta: 0, cutT: 0};
+const MISHAP_F = 5;   // N: a press the client would notice (a clipper guard normally rests at 1–3 N)
+let annoy = 0, mishapT = 0, ouchT = 0;
+const M_ = {mishaps: 0, shake: 0, estE: 0, F: 0, Fmax: 0, Fd: 0, d: 999, dName: '', trN: 0, trE2: 0, trN2: 0, trMax: 0, stops: 0, tilt2: 0, delta: 0, cutT: 0};
 exe.retracts = 0;
-function latch(reason) { if (exe.stop) return; exe.stop = reason; M_.stops++; }
+function latch(reason) { if (exe.stop) return; exe.stop = reason; M_.stops++;
+  const f = RB.f, p = toLocal(head.R, head.T, f.p), x = mtv3(head.R, colOf(f.R, 0)), z = mtv3(head.R, colOf(f.R, 2));
+  exe.stopPose = {p: V.sub(p, V.mul(z, 0.3)), x, z}; }
 function hcStep(h) {
   hcT += h; sensorStep(h);
   if (exe.recT > 0) exe.recT -= h;
-  const est = estPose();
-  { const c = [0, 0.92, -0.06], e = V.len(V.sub(toWorld(head.R, head.T, c), toWorld(est.R, est.T, c)))*IN_MM; M_.estE += (e - M_.estE)*Math.min(1, h/0.5); }
   if (exe.running && !exe.stop) { exe.t += h; exeStep(h); }
   if (!exe.pose) exe.pose = homePose();
   const sg = exe.seg, cutting = exe.running && !exe.stop && sg && sg.kind === 'cut';
+  // steady targets: the head estimate is smoothed (≈5 Hz) near the scalp and heavily (≈0.25 Hz) when the tool is away,
+  // so the arm follows the client's sway only where it matters and never twitches with the 30 Hz camera updates
+  const ev = estVec();
+  if (!exe.eF) { exe.eF = ev.slice(); exe.eFv = new Array(6).fill(0); exe.eS = ev.slice(); exe.eSv = new Array(6).fill(0); exe.wT = 0; }
+  filter2(exe.eF, exe.eFv, ev, 30, h); filter2(exe.eS, exe.eSv, ev, 1.5, h);
+  const nearScalp = exe.running && sg && (sg.kind === 'approach' || sg.kind === 'cut' || sg.kind === 'retract' || (sg.kind === 'dwell' && exe.recT > 0));
+  exe.wT += clamp((nearScalp ? 1 : 0) - exe.wT, -2.5*h, 2.5*h);
+  const est = poseFromVec(exe.eF.map((v, i) => lerp(exe.eS[i], v, exe.wT)));
+  { const c = [0, 0.92, -0.06], e0 = poseFromVec(ev), e = V.len(V.sub(toWorld(head.R, head.T, c), toWorld(e0.R, e0.T, c)))*IN_MM; M_.estE += (e - M_.estE)*Math.min(1, h/0.5); }
   // admittance on the scalp normal: regulate the contact force to F_d (F = K·δ + D·δ̇, saturated)
   if (cutting) exe.o = clamp(exe.o + clamp((M_.F - HC.Fd)*0.08, -0.12, 0.12)*h, -0.045, 0.06);
   else exe.o += (0 - exe.o)*Math.min(1, 4*h);
-  const P0 = exe.pose, nL = V.mul(P0.z, -1), pl = V.add(P0.p, V.mul(nL, exe.o));
+  const P0 = exe.stop && exe.stopPose ? exe.stopPose : exe.pose, nL = V.mul(P0.z, -1), pl = V.add(P0.p, V.mul(nL, exe.stop ? 0 : exe.o));
   const pd = toWorld(est.R, est.T, pl), Rd = mul3(est.R, fromCols(P0.x, V.cross(P0.z, P0.x), P0.z));
-  let vff = exe.pd ? V.mul(V.sub(pd, exe.pd), 1/h) : [0,0,0]; const vl = V.len(vff); if (vl > 1.2) vff = V.mul(vff, 1.2/vl); exe.pd = pd;
+  let vff = exe.pd ? V.mul(V.sub(pd, exe.pd), 1/h) : [0,0,0]; const vl = V.len(vff); if (vl > 0.9) vff = V.mul(vff, 0.9/vl); exe.pd = pd;
+  exe.vf = exe.vf ? V.lerp(exe.vf, vff, Math.min(1, 25*h)) : vff; vff = exe.vf;   // smooth feed-forward: no kicks at path vertices
   const f0 = fk(RB, RB.q);
-  const dq = exe.stop ? new Array(RB.n).fill(0) : ikRate(RB, f0, pd, Rd, vff, 20, 14).dq;
+  let dq = exe.stop && !exe.stopPose ? new Array(RB.n).fill(0) : ikRate(RB, f0, pd, Rd, vff, 20, 14).dq;   // a stop backs off and holds clear
+  // lookahead: if the next 60 ms of this command would bring the arm or tool body closer to the client than 10 mm
+  // (and closer than now), hold still instead — whatever the IK is chasing
+  { const c0 = clearance(f0), qn = RB.q.map((q, i) => q + (RB.qd[i]*0.5 + dq[i]*0.5)*0.06), fn = fk(RB, qn), c1 = clearance(fn);
+    if (c1 < 10*MM && c1 < c0) { dq = dq.map(() => 0); M_.holds = (M_.holds || 0) + h; } }
   servo(RB, dq, h);
   // motorised guard
   const gn = sg && sg.kind === 'cut' ? P0.g : nextGuard(); if (gn != null) exe.gT = gn*MM;
@@ -1553,11 +1757,25 @@ function hcStep(h) {
   for (const q of [f.p, V.sub(f.p, V.mul(colOf(f.R, 2), 0.3)), f.fl]) { const [d, n] = keepout(toLocal(R, T, q)); if (d < dmin) { dmin = d; nm = n; } }
   M_.d = dmin*IN_MM; M_.dName = nm;
   exe.ssm = clamp((M_.d - HC.dStop)/(HC.dSlow - HC.dStop), 0, 1);
+  const linkTouch = linkHit(f);
+  // mishaps: any firm touch annoys the client (frown, squint, flush, "Ouch!") and the robot backs off
+  mishapT -= h; ouchT -= h; annoy = Math.max(0, annoy - h/3);
+  const hurt = M_.F > MISHAP_F || M_.d < 2 || linkTouch;
+  if (hurt && mishapT <= 0) {
+    M_.mishaps++; mishapT = 1.5; annoy = 1; ouchT = 1.8;
+    const away = V.nrm(V.sub(head.T, f.p)); head.anims.push({a: 'flinch', t: 0, d: V.mul(away, 10*MM), r: 0});
+    if (exe.running && !exe.stop && exe.seg && exe.seg.kind !== 'scan' && exe.recT <= 0) recover();
+  }
   if (exe.running) {
     if (M_.d < HC.dStop) latch(`Protective stop: ${nm} within ${HC.dStop} mm`);
     if (M_.F > HC.Fmax) latch(`Protective stop: contact force ${M_.F.toFixed(1)} N > ${HC.Fmax} N`);
-    if (linkHit(f)) latch('Protective stop: link contact');
+    if (linkTouch) latch('Protective stop: arm touched the client');
   }
+  // vibration: tool acceleration above ≈3 Hz (smooth moves score 0), as the equivalent displacement amplitude at 10 Hz
+  if (exe.p2) { const acc = [0,1,2].map(i => (f.p[i] - 2*exe.p1[i] + exe.p2[i])/(h*h)); if (!exe.alp) exe.alp = acc.slice();
+    for (let i = 0; i < 3; i++) exe.alp[i] += (acc[i] - exe.alp[i])*Math.min(1, 2*Math.PI*3*h);
+    const amp = V.len(V.sub(acc, exe.alp))/(2*Math.PI*10)**2*IN_MM; M_.shake = Math.sqrt(M_.shake**2 + (amp*amp - M_.shake**2)*Math.min(1, h/1.0)); }
+  exe.p2 = exe.p1; exe.p1 = f.p.slice();
   // tracking error (tool vs where it should be on the moving head) and blade tilt error
   if (cutting) { const e = V.sub(tcpL, pl), en = V.dot(e, nL), et = V.len(e);
     M_.trN++; M_.trE2 += et*et; M_.trN2 += en*en; M_.trMax = Math.max(M_.trMax, et*IN_MM); M_.cutT += h;
@@ -1566,10 +1784,22 @@ function hcStep(h) {
   const zW = colOf(f.R, 2);
   toolCaps = [{a: V.sub(f.p, V.mul(zW, RB.g + 0.03)), b: f.fl, r: 0.17}, {a: f.fl, b: f.O[f.O.length-1], r: 0.12}];
 }
+// clearance (u) of the arm links, flange and tool body to the client (head & shoulders), true pose
+function clearance(f) {
+  const pts = [...f.O, f.fl], R = head.R, T = head.T, B = head.pos, rad = f.rad; let c = 9;
+  for (let i = 1; i < pts.length; i++) for (let k = 0; k <= 3; k++) {
+    const p = V.lerp(pts[i-1], pts[i], k/3), l = toLocal(R, T, p), r = 0.8*rad[Math.min(i-1, rad.length-1)];
+    if (sdfSample(l[0], l[1], l[2])) c = Math.min(c, sD - r);
+    if (gridSample(BG, p[0]-B[0], p[1]-B[1], p[2]-B[2])) c = Math.min(c, sD - r); }
+  const z = colOf(f.R, 2);   // clipper body (beyond the comb), which must never be pushed into the client
+  for (const t of [0.2, 0.45]) { const p = V.sub(f.p, V.mul(z, RB.g + 0.05 + t)), l = toLocal(R, T, p);
+    if (sdfSample(l[0], l[1], l[2])) c = Math.min(c, sD - 0.15); }
+  return c;
+}
 function linkHit(f) {
   const pts = [...f.O, f.fl], R = head.R, T = head.T, B = head.pos;
   for (let i = 1; i < pts.length; i++) for (let k = 0; k <= 4; k++) {
-    const p = V.lerp(pts[i-1], pts[i], k/4), l = toLocal(R, T, p), r = 0.08;
+    const p = V.lerp(pts[i-1], pts[i], k/4), l = toLocal(R, T, p), r = 0.8*(f.rad ? f.rad[Math.min(i-1, f.rad.length-1)] : 0.08);
     if (sdfSample(l[0], l[1], l[2]) && sD < r) return true;
     if (gridSample(BG, p[0]-B[0], p[1]-B[1], p[2]-B[2]) && sD < r) return true; }
   return false;
@@ -1585,10 +1815,12 @@ function clipperCut(tcpL, xL, yL, zL, delta, cutting) {
     const ab = dx*xL[0]+dy*xL[1]+dz*xL[2]; if (Math.abs(ab) > W_BLADE/2) continue;
     const as = dx*yL[0]+dy*yL[1]+dz*yL[2]; if (as > 0.5*MM || as < -COMB_D) continue;   // hair entering the teeth ahead is cut when the blade line reaches it
     const az = dx*zL[0]+dy*zL[1]+dz*zL[2]; if (az > 0.12 || az < -0.06) continue;
-    if (cutting && elig[k]) cov[k] = 1;
-    if (capId[k] !== exe.strokeId) {   // the comb catches hair best against the grain
+    // what the robot expects: its own kinematics predict this strand's cut length (guard + root depth + compression);
+    // the scan later compares against this prediction, so only unexplained error is learned as bias
+    if (cutting && elig[k]) { const pred = (g + az + 0.004 + delta)*IN_MM; cov[k] = 1; belief[k] = Math.min(belief[k], pred + bias); cutG[k] = pred; }
+    if (capId[k] !== exe.strokeId) {   // teeth pushed against the grain lift the hair into the blade; with the grain they slide over it
       capId[k] = exe.strokeId; const c = -(yL[0]*grain[k*3] + yL[1]*grain[k*3+1] + yL[2]*grain[k*3+2]);
-      capOk[k] = Math.random() < 0.55 + 0.45*sstep(-0.6, 0.6, c) ? 1 : 0; }
+      capOk[k] = Math.random() < 0.03 + 0.97*sstep(-0.1, 0.6, c) ? 1 : 0; }
     if (!capOk[k]) continue;
     const Lc = g + az + 0.004 + delta, Ln = segL[k]*S;
     if (Ln <= Lc + 0.3*MM) continue;
@@ -1601,7 +1833,7 @@ function clipperCut(tcpL, xL, yL, zL, delta, cutting) {
 function resetRobot() {
   RB = makeRobot(HC.robot, HC.dof); exe.pose = homePose(); exe.pd = null;
   const est = estPose(), P0 = exe.pose;
-  const seed = {arm: [Math.PI/2, 0.6, -2.2, 1.6, 0, 0], ring: [0, 2.2, 0.9, 1.1, 0, 0]}[HC.robot], all = ROBOTS[HC.robot].joints;
+  const seed = {arm: [Math.PI/2, 0.6, -2.2, 1.6, 0, 0], ring: [0, 2.6, 1.3, 1.1, 0, 0]}[HC.robot], all = ROBOTS[HC.robot].joints;
   RB.J.forEach((j, i) => RB.q[i] = seed[all.findIndex(x => x.name === j.name)]);
   ikSolve(RB, toWorld(est.R, est.T, P0.p), mul3(est.R, fromCols(P0.x, V.cross(P0.z, P0.x), P0.z)), 600);
   RB.q[RB.n-1] = Math.atan2(Math.sin(RB.q[RB.n-1]), Math.cos(RB.q[RB.n-1]));   // centre the blade-roll axis in its range
@@ -1609,16 +1841,20 @@ function resetRobot() {
 }
 function resetRun() {
   Object.assign(exe, {running: false, stop: null, done: false, jobs: [], ji: 0, queue: [], seg: null, s: 0, v: 0, pose: homePose(), pd: null,
-    o: 0, pass: -1, si: 0, ssm: 1, t: 0, homing: false, retracts: 0, recT: 0});
-  Object.assign(M_, {F: 0, Fmax: 0, trN: 0, trE2: 0, trN2: 0, trMax: 0, stops: 0, tilt2: 0, cutT: 0});
-  plan = null;
+    o: 0, si: 0, ssm: 1, t: 0, retracts: 0, recT: 0, iter: 0, scanP: -1, msg: '', eF: null, p1: null, p2: null, alp: null, vf: null, stopPose: null});
+  Object.assign(M_, {F: 0, Fmax: 0, trN: 0, trE2: 0, trN2: 0, trMax: 0, stops: 0, tilt2: 0, cutT: 0, mishaps: 0, shake: 0});
+  annoy = 0; plan = null;
 }
 function startRun() {
-  if (exe.done) { const p = plan; resetRun(); plan = p; }
-  if (!exe.jobs.length) { if (!plan) makePlan(); exe.jobs = plan.jobs; exe.ji = 0; }
+  if (exe.done) { exe.done = false; exe.msg = ''; exe.iter = 0; }   // "Cut again": rescan (e.g. after picking a shorter style)
+  if (!exe.seg && !exe.queue.length && exe.ji >= exe.jobs.length) exe.queue = [{kind: 'scan', t: SCAN_T, len: 0}];
   exe.running = true;
 }
-function initHaircut() { initCutState(); frOn.fill(0); resetRun(); makePlan(); resetRobot(); }
+function initHaircut() {
+  initCutState(); initPerception(); computeElig(); frOn.fill(0); resetRun(); resetRobot();
+  buildModelsAsync();
+}
+function newClient() { buildGuides(); allocGuideTex(); buildChildren(); initHaircut(); updatePanel(); drawMap(); }
 
 // ---------------------------------------------------------------- robot / clipper / clippings rendering
 const robP = prog(`#version 300 es
@@ -1685,11 +1921,12 @@ function drawRobot() {
   const f = RB.f, O = [...f.O, f.fl];
   if (RB.kind === 'arm') {
     const b = RB.base, r = ROBOTS.arm.rad;
-    cyl(V.add(b, [0, 0.5, 0]), V.add(b, [0, 1.2, 0]), 0.3, MAT.alu);              // ceiling mount
-    cyl(V.add(b, [0, 0.1, 0]), V.add(b, [0, 0.5, 0]), 0.42, MAT.dark);
+    box(V.add(b, [0, 1.25, 0]), [1,0,0], [0,1,0], [0,0,1], 1.6, 0.12, 1.6, MAT.alu);   // ceiling plate
+    cyl(V.add(b, [0, 0.45, 0]), V.add(b, [0, 1.2, 0]), 0.42, MAT.alu);                // rigid column
+    cyl(V.add(b, [0, 0.05, 0]), V.add(b, [0, 0.45, 0]), 0.5, MAT.dark);
     for (let i = 0; i < O.length-1; i++) cyl(O[i], O[i+1], r[Math.min(i, r.length-1)], MAT.white);
-    f.A.forEach((a, i) => cylC(f.O[i], a, (r[Math.min(i, r.length-1)])*1.3, 0.36*(1 - i*0.08), i === 0 ? MAT.dark : MAT.dark));
-    f.A.forEach((a, i) => cylC(f.O[i], a, (r[Math.min(i, r.length-1)])*1.32, 0.05, MAT.amber));
+    f.A.forEach((a, i) => cylC(f.O[i], a, r[Math.min(i, r.length-1)]*1.38, 0.5*(1 - i*0.09), MAT.dark));
+    f.A.forEach((a, i) => cylC(f.O[i], a, r[Math.min(i, r.length-1)]*1.4, 0.06, MAT.amber));
   } else {
     const b = RB.base, Rr = ROBOTS.ring.ringR;
     drawPrim(primTorus, [1,0,0], [0,1,0], [0,0,1], b, MAT.alu);
@@ -1737,19 +1974,30 @@ function drawClippings(VP, key, eye, hair) {
   gl.bindVertexArray(clipVAO); gl.drawArrays(gl.LINES, 0, n); gl.bindVertexArray(null);
 }
 
-// ---------------------------------------------------------------- haircut UI, metrics and length map
+// ---------------------------------------------------------------- haircut UI, metrics, style gallery and maps
 const $ = id => document.getElementById(id);
 const runB = $('runB'), resumeB = $('resumeB'), statusEl = $('status'), metEl = $('met'), jointsEl = $('joints'), mapC = $('map'), mapX = mapC.getContext('2d');
+const galEl = $('gallery'), ouchEl = $('ouch'), mishapEl = $('mishaps');
+const locked = () => exe.running || exe.iter > 0 && !exe.done;
 function syncSeg() {
   document.querySelectorAll('.seg').forEach(el => { const k = el.dataset.k;
     el.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(HC[k]) === b.dataset.v)); });
-  document.querySelectorAll('[data-lock]').forEach(el => el.classList.toggle('busy', exe.running || exe.jobs.length > 0 && !exe.done));
+  document.querySelectorAll('[data-lock]').forEach(el => el.classList.toggle('busy', locked()));
+  galEl.querySelectorAll('.card').forEach((c, i) => c.setAttribute('aria-pressed', i === HC.style));
 }
+function buildGallery() {
+  galEl.innerHTML = '';
+  STYLE_RECIPES.forEach(([name, blurb], i) => { const m = models[i], b = document.createElement('button'); b.className = 'card'; b.title = blurb;
+    if (m) b.append(m.thumb); else { const ph = document.createElement('div'); ph.className = 'ph'; ph.textContent = 'Preparing model…'; b.append(ph); b.disabled = true; }
+    const t = document.createElement('span'); t.innerHTML = `<b>${name}</b>${blurb}`; b.append(t);
+    b.onclick = () => { if (locked() || !models[i]) return; HC.style = i; setTarget(); syncSeg(); drawMap(); };
+    galEl.append(b); });
+}
+function setTarget() { if (models[HC.style]) Ltgt.set(models[HC.style].L); else Ltgt.fill(0); }
 document.querySelectorAll('.seg').forEach(el => el.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || el.classList.contains('busy')) return;
   const k = el.dataset.k, v = b.dataset.v; HC[k] = isNaN(+v) ? v : +v;
   if (k === 'robot' || k === 'dof') resetRobot();
-  if (k === 'style' || k === 'pattern') { for (let g = 0; g < G; g++) Ltgt[g] = targetMM(roots[g].polar, Math.atan2(roots[g].u[0], roots[g].u[2])); makePlan(); }
   syncSeg(); drawMap();
 }));
 const hcFmt = {speed: v => v+' mm/s', overlap: v => Math.round(v*100)+'%', motion: v => v.toFixed(1)+' mm', latency: v => v+' ms',
@@ -1757,77 +2005,93 @@ const hcFmt = {speed: v => v+' mm/s', overlap: v => Math.round(v*100)+'%', motio
 document.querySelectorAll('input[data-hc]').forEach(el => { const k = el.dataset.hc, out = el.nextElementSibling;
   const show = () => out.textContent = hcFmt[k](+el.value);
   el.value = HC[k]; show();
-  el.addEventListener('input', () => { HC[k] = +el.value; show(); if (k === 'overlap' || k === 'dStop') { if (!exe.jobs.length) { makePlan(); drawMap(); } } });
+  el.addEventListener('input', () => { HC[k] = +el.value; show(); if (k === 'dStop' && !locked()) { computeElig(); drawMap(); } });
 });
-for (const [id, k] of [['roughT', 'rough'], ['predT', 'predict'], ['imuT', 'imu'], ['innT', 'retractInn'], ['flT', 'flinches']]) {
+for (const [id, k] of [['grainT', 'against'], ['heatT', 'heat'], ['predT', 'predict'], ['imuT', 'imu'], ['innT', 'retractInn'], ['flT', 'flinches']]) {
   const b = $(id); b.setAttribute('aria-pressed', HC[k]);
-  b.addEventListener('click', () => { if (b.closest('.busy')) return; HC[k] = !HC[k]; b.setAttribute('aria-pressed', HC[k]); if (k === 'rough' && !exe.jobs.length) makePlan(); });
+  b.addEventListener('click', () => { if (b.closest('.busy')) return; HC[k] = !HC[k]; b.setAttribute('aria-pressed', HC[k]); });
 }
-runB.onclick = () => { if (exe.running) exe.running = false; else startRun(); syncSeg(); };
-resumeB.onclick = () => { if (!exe.stop) return; exe.stop = null; recover(); syncSeg(); };
-$('resetB').onclick = () => { buildGuides(); allocGuideTex(); buildChildren(); initHaircut(); syncSeg(); drawMap(); };
+runB.onclick = () => { if (exe.running) exe.running = false; else if (models[HC.style]) startRun(); syncSeg(); };
+resumeB.onclick = () => { if (!exe.stop) return; if (exe.stopPose) exe.pose = exe.stopPose; exe.stop = null; exe.stopPose = null; recover(); syncSeg(); };
+$('resetB').onclick = () => newClient();
 $('flinchB').onclick = flinch;
 
-const PH = {transit: 'Transit', approach: 'Approach', cut: 'Cutting', retract: 'Retract', dwell: 'Hold'};
+const PH = {transit: 'moving', approach: 'approaching the scalp', cut: 'cutting', retract: 'lifting off', dwell: 'holding', scan: 'scanning'};
 function stat(label, value, cls) { return `<dt>${label}</dt><dd${cls ? ` class="${cls}"` : ''}>${value}</dd>`; }
 function updatePanel() {
-  runB.textContent = exe.running ? 'Pause' : exe.done ? 'Run again' : exe.jobs.length ? 'Continue' : 'Start haircut';
+  runB.textContent = exe.running ? 'Pause' : !models[HC.style] ? 'Preparing models…' : exe.done ? 'Cut again' : exe.iter > 0 ? 'Continue' : 'Start haircut';
+  runB.disabled = !exe.running && !models[HC.style];
   runB.classList.toggle('pri', !exe.running);
   resumeB.disabled = !exe.stop;
-  const nJobs = plan ? plan.jobs.length : 0, pass = plan && exe.pass >= 0 ? plan.passes[exe.pass] : null;
+  mishapEl.textContent = M_.mishaps; mishapEl.parentElement.classList.toggle('hot', annoy > 0.05);
   statusEl.className = 'status' + (exe.stop ? ' bad' : exe.running ? ' on' : '');
-  statusEl.textContent = exe.stop ? exe.stop + ' — clear the area, then Resume'
-    : exe.done ? 'Done. Remaining strands around the ears and hairline are left for manual detailing.'
-    : exe.running ? `${pass ? pass.name : ''} · stroke ${exe.ji}/${nJobs} · ${exe.seg ? PH[exe.seg.kind] : '—'}` + (exe.ssm < 0.999 ? ` · slowed to ${Math.round(exe.ssm*100)}% near ${M_.dName}` : '')
-    : exe.jobs.length ? 'Paused' : `Ready: ${plan ? plan.passes.map(p => `${p.strokes.length} ${p.name.toLowerCase()}`).join(' + ') : 0} strokes`;
-  // length metrics over the strands the plan can reach
-  let n = 0, ok = 0, over = 0, e2 = 0, cutN = 0, cv = 0, vis = 0, visN = 0;
+  const nJobs = exe.jobs.length;
+  statusEl.textContent = exe.stop ? exe.stop + '. The clipper backed away; check on the client, then Resume.'
+    : exe.done ? exe.msg + ' Strands around the ears and hairline are left for manual detailing.'
+    : exe.running ? (exe.seg && exe.seg.kind === 'scan' ? `Scanning the hair (pass ${exe.iter + 1})…`
+        : `Pass ${exe.iter} · stroke ${Math.min(exe.ji, nJobs)}/${nJobs} · ${exe.seg ? PH[exe.seg.kind] : '—'}`) + (exe.ssm < 0.999 ? ` · slowed to ${Math.round(exe.ssm*100)}% near the ${M_.dName}` : '')
+    : exe.iter > 0 ? 'Paused' : `Pick a style, then Start: the robot scans the hair, compares it with the model and cuts until they match.`;
+  // what the robot believes (from its scans) vs what is really there (simulation ground truth)
+  let n = 0, need = 0, ok = 0, over = 0, eT = 0, eB = 0; const eS = nbr ? smoothErr() : null;
   for (let g = 0; g < G; g++) { if (!elig[g]) continue; n++;
-    const L = segL[g]*S*IN_MM, e = L - Ltgt[g]; if (cov[g]) cv++;
-    if (L < L0[g]*IN_MM - 1) { cutN++; e2 += e*e; if (Math.abs(e) <= 2) ok++; if (e < -1.5) over++;
-      const b = g*NP*3, t = (g*NP + S)*3; vis += Math.hypot(pos[t]-pos[b], pos[t+1]-pos[b+1], pos[t+2]-pos[b+2])/(segL[g]*S); visN++; } }
-  const rms = cutN ? Math.sqrt(e2/cutN) : 0, tr = M_.trN ? Math.sqrt(M_.trE2/M_.trN)*IN_MM : 0, trn = M_.trN ? Math.sqrt(M_.trN2/M_.trN)*IN_MM : 0;
-  const mm = (v, d = 1) => v.toFixed(d) + ' mm';
+    const L = segL[g]*S*IN_MM, e = L - Ltgt[g], b = belief[g] - Ltgt[g];
+    eT += e*e; eB += b*b; if (eS && eS[g] > TOL) need++; if (Math.abs(e) <= TOL) ok++; if (e < -1.5) over++; }
+  const tr = M_.trN ? Math.sqrt(M_.trE2/M_.trN)*IN_MM : 0, trn = M_.trN ? Math.sqrt(M_.trN2/M_.trN)*IN_MM : 0, mm = (v, d = 1) => v.toFixed(d) + ' mm';
   metEl.innerHTML =
     stat('Time', `${exe.t.toFixed(0)} s`) +
-    stat('Coverage (pass)', n ? `${Math.round(cv/n*100)}%` : '—') +
-    stat('Within ±2 mm', n ? `${Math.round(ok/n*100)}%` : '—', ok/n > 0.8 ? 'good' : '') +
-    stat('Length RMS (cut)', cutN ? mm(rms) : '—') +
+    stat('Cutting passes', String(exe.iter)) +
+    stat('Strands still too long', `${need} of ${n}`) +
+    stat('Error vs model (scan)', n ? mm(Math.sqrt(eB/n)) : '—') +
+    stat('True error (simulation)', n ? mm(Math.sqrt(eT/n)) : '—') +
+    stat(`Within ±${TOL} mm (true)`, n ? `${Math.round(ok/n*100)}%` : '—', ok/n > 0.85 ? 'good' : '') +
     stat('Over-cut strands', String(over), over ? 'bad' : '') +
-    stat('Visible / cut length', visN ? (vis/visN).toFixed(2) : '—') +
+    stat('Learned cut bias', `${bias >= 0 ? '+' : ''}${bias.toFixed(1)} mm`) +
     stat('Tracking RMS', M_.trN ? `${tr.toFixed(1)} (normal ${trn.toFixed(1)}) mm` : '—', tr > 3 ? 'bad' : '') +
-    stat('Tracking max', M_.trN ? mm(M_.trMax) : '—') +
-    stat('Contact force', `${M_.F.toFixed(1)} N (max ${M_.Fmax.toFixed(1)})`, M_.Fmax > HC.Fmax ? 'bad' : '') +
+    stat('Arm vibration', `${M_.shake.toFixed(2)} mm`, M_.shake > 0.5 ? 'bad' : '') +
+    stat('Contact force', `${M_.F.toFixed(1)} N (max ${M_.Fmax.toFixed(1)})`, M_.Fmax > MISHAP_F ? 'bad' : '') +
     stat('Guard', mm(RB ? RB.g*IN_MM : 0)) +
     stat('Keep-out distance', `${M_.d > 500 ? '—' : mm(M_.d, 0)} ${M_.dName}`) +
     stat('Blade tilt RMS', M_.trN ? `${(Math.sqrt(M_.tilt2/M_.trN)*180/Math.PI).toFixed(1)}°` : '—') +
     stat('Head estimate error', `${M_.estE.toFixed(1)} mm`, M_.estE > 3 ? 'bad' : '') +
-    stat('Pose innovation', `${kf.inn.toFixed(1)} mm`) +
     stat('Flinch retracts / stops', `${exe.retracts} / ${M_.stops}`);
   if (RB) jointsEl.innerHTML = RB.J.map((j, i) => stat(j.name, j.t === 'R' ? `${(RB.q[i]*180/Math.PI).toFixed(1)}°` : `${(RB.q[i]*IN_MM).toFixed(0)} mm`)).join('');
   syncSeg();
 }
-// top view of the scalp: crown in the centre, face up; each dot is a simulated strand coloured by length error
+// error colour: blue = shorter than the model, green = on target, yellow → red = still too long
+function heatRGB(e) {
+  if (e < -TOL) return [0.25, 0.5, 1.0];
+  if (e <= TOL) return [0.22, 0.85, 0.42];
+  const t = clamp((e - TOL)/25, 0, 1); return [1.0, lerp(0.85, 0.22, t), lerp(0.25, 0.12, t)];
+}
 function drawMap() {
   const W = mapC.width, H = mapC.height, cx = W/2, cy = H/2 + 4, Rm = W*0.47, X = mapX;
   X.clearRect(0, 0, W, H);
   const P2 = (th, ph) => [cx + Rm*th/2.15*Math.sin(ph), cy - Rm*th/2.15*Math.cos(ph)];
   X.strokeStyle = 'rgba(255,255,255,.18)'; X.lineWidth = 1; X.beginPath();
   for (let i = 0; i <= 128; i++) { const ph = -Math.PI + i/128*2*Math.PI, [x, y] = P2(maxPolar(ph), ph); i ? X.lineTo(x, y) : X.moveTo(x, y); } X.stroke();
-  if (plan) { X.strokeStyle = 'rgba(231,168,90,.22)'; const ps = plan.passes[Math.max(0, exe.pass)];
-    for (const st of ps.strokes) { X.beginPath(); st.pts.forEach((p, i) => { const [x, y] = P2(p.th, p.ph); i ? X.lineTo(x, y) : X.moveTo(x, y); }); X.stroke(); } }
+  if (plan) { X.strokeStyle = 'rgba(231,168,90,.32)';
+    for (const st of plan.strokes) { X.beginPath(); st.forEach((p, i) => { const [x, y] = P2(p.th, p.ph); i ? X.lineTo(x, y) : X.moveTo(x, y); }); X.stroke();
+      const a = st[st.length-2] || st[0], b = st[st.length-1], [x1, y1] = P2(a.th, a.ph), [x2, y2] = P2(b.th, b.ph), an = Math.atan2(y2-y1, x2-x1);
+      X.beginPath(); X.moveTo(x2, y2); X.lineTo(x2 - 5*Math.cos(an-0.5), y2 - 5*Math.sin(an-0.5)); X.moveTo(x2, y2); X.lineTo(x2 - 5*Math.cos(an+0.5), y2 - 5*Math.sin(an+0.5)); X.stroke(); } }
   for (let g = 0; g < G; g++) {
-    const r = roots[g], [x, y] = P2(r.polar, Math.atan2(r.u[0], r.u[2])), L = segL[g]*S*IN_MM, e = L - Ltgt[g];
-    X.fillStyle = !elig[g] ? (L < L0[g]*IN_MM - 1 ? '#6d6a66' : '#3a3936') : e < -1.5 ? '#e0533d' : e <= 2 ? '#5fbf74' : e <= 10 ? '#e7c35a' : '#56708f';
+    const r = roots[g], [x, y] = P2(r.polar, Math.atan2(r.u[0], r.u[2])), c = heatRGB(belief[g] - Ltgt[g]);
+    X.fillStyle = elig[g] ? `rgb(${c.map(v => Math.round(v*255)).join(',')})` : '#3a3936';
     X.fillRect(x-1.6, y-1.6, 3.2, 3.2);
   }
   if (RB && RB.f) { const l = toLocal(head.R, head.T, RB.f.p), [th, ph] = thph(l), [x, y] = P2(th, ph);
     X.strokeStyle = exe.stop ? '#e0533d' : '#ece9e4'; X.lineWidth = 1.5; X.beginPath(); X.arc(x, y, 6, 0, Math.PI*2); X.stroke(); }
   X.fillStyle = 'rgba(255,255,255,.45)'; X.font = '11px Inter, system-ui'; X.textAlign = 'center'; X.fillText('face', cx, 11);
 }
+// the "Ouch" bubble follows the client's head
+function placeOuch() {
+  if (ouchT <= 0) { ouchEl.classList.remove('on'); return; }
+  const p = toWorld(head.R, head.T, [0.55, 0.75, 0.3]), s = view ? project(p[0], p[1], p[2]) : null;
+  if (s && s[2] > 0) { ouchEl.style.transform = `translate(${s[0]}px, ${s[1]}px)`; ouchEl.classList.add('on'); }
+}
 let uiT = 0;
-function hcUI(dt) { uiT += dt; if (uiT < 0.2) return; uiT = 0; updatePanel(); drawMap(); }
+function hcUI(dt) { placeOuch(); uiT += dt; if (uiT < 0.2) return; uiT = 0; updatePanel(); drawMap(); }
 
+let errTex = null, errData = new Float32Array(0);
 // ---------------------------------------------------------------- loop
 const stats = document.getElementById('stats');
 let last = performance.now(), acc = 0, fpsT = 0, frames = 0, fps = 0, clock = 0, simMs = 0, slowT = 0, fastT = 0;
@@ -1894,11 +2158,12 @@ function render() {
   gl.useProgram(meshP.p); setCommon(meshP.u);
   // head
   gl.uniformMatrix3fv(meshP.u.uR, false, colMajor(R)); gl.uniform3fv(meshP.u.uT, T);
-  gl.uniform1i(meshP.u.uIsHead, 1); gl.uniform3fv(meshP.u.uBase, skin);
+  const scanY = exe.scanP >= 0 ? head.T[1] + lerp(1.02, -0.85, exe.scanP) : -99;
+  gl.uniform1i(meshP.u.uIsHead, 1); gl.uniform3fv(meshP.u.uBase, skin); gl.uniform1f(meshP.u.uAnn, annoy); gl.uniform1f(meshP.u.uScanY, scanY);
   gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
   gl.bindVertexArray(headM.vao); gl.drawElements(gl.TRIANGLES, headM.n, gl.UNSIGNED_INT, 0);
   // neck
-  gl.uniformMatrix3fv(meshP.u.uR, false, [1,0,0,0,1,0,0,0,1]); gl.uniform3fv(meshP.u.uT, head.pos); gl.uniform1i(meshP.u.uIsHead, 0);
+  gl.uniformMatrix3fv(meshP.u.uR, false, [1,0,0,0,1,0,0,0,1]); gl.uniform3fv(meshP.u.uT, head.pos); gl.uniform1i(meshP.u.uIsHead, 0); gl.uniform1f(meshP.u.uAnn, 0);
   gl.uniform3fv(meshP.u.uBodyY, head.pos); gl.uniform3fv(meshP.u.uBase, skin.map(v => v*0.97));
   bodyM.forEach(m => { gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_INT, 0); });
   // eyes
@@ -1910,16 +2175,25 @@ function render() {
   // robot and clipper
   gl.disable(gl.CULL_FACE); gl.useProgram(robP.p); gl.uniformMatrix4fv(robP.u.uVP, false, VP);
   gl.uniform3fv(robP.u.uKey, key); gl.uniform3fv(robP.u.uRim, rim); gl.uniform3fv(robP.u.uCam, eye);
-  drawRobot();
+  if (!hideRobot) drawRobot();
   // eyelashes & eyebrows
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   gl.useProgram(fuzzP.p); gl.uniformMatrix4fv(fuzzP.u.uVP, false, VP); gl.uniformMatrix3fv(fuzzP.u.uR, false, colMajor(R)); gl.uniform3fv(fuzzP.u.uT, T);
-  gl.uniform3fv(fuzzP.u.uKey, key); gl.uniform3fv(fuzzP.u.uCam, eye); gl.uniform3fv(fuzzP.u.uHair, hair);
+  gl.uniform3fv(fuzzP.u.uKey, key); gl.uniform3fv(fuzzP.u.uCam, eye); gl.uniform3fv(fuzzP.u.uHair, hair); gl.uniform1f(fuzzP.u.uAnn, annoy);
   gl.bindVertexArray(fuzzM.vao); gl.drawArrays(gl.LINES, 0, fuzzM.n);
   // hair
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   gl.useProgram(hairP.p); setCommon(hairP.u);
   gl.uniform1i(hairP.u.uGuides, 0);
+  // per-strand error vs the target model (what the robot believes), and whether the robot may cut it
+  if (!errTex) errTex = gl.createTexture();
+  if (errData.length !== G*2) errData = new Float32Array(G*2);
+  for (let g = 0; g < G; g++) { errData[g*2] = belief && Ltgt ? belief[g] - Ltgt[g] : 0; errData[g*2+1] = elig && models[HC.style] ? elig[g] : 0; }
+  gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, errTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG32F, G, 1, 0, gl.RG, gl.FLOAT, errData);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.uniform1i(hairP.u.uErr, 4); gl.uniform1f(hairP.u.uHeat, HC.heat && !hideRobot ? 1 : 0); gl.uniform1f(hairP.u.uScanY, scanY);
   gl.uniformMatrix3fv(hairP.u.uHeadR, false, colMajor(head.R)); gl.uniformMatrix3fv(hairP.u.uHeadRT, false, head.R);
   gl.uniform3fv(hairP.u.uHeadT, head.T); gl.uniform3fv(hairP.u.uHeadC, head.T); gl.uniform3fv(hairP.u.uHR, HR);
   gl.uniform1f(hairP.u.uCurl, P.curl*0.11); gl.uniform1f(hairP.u.uCurlF, 2.5 + P.curl*16);
