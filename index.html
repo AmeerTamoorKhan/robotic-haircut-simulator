@@ -1157,7 +1157,7 @@ function ortho(x, z) { z = V.nrm(z); let xx = V.sub(x, V.mul(z, V.dot(x, z))); i
 const HC = {style: 2, against: true, heat: true, speed: 50, overlap: 0.3, robot: 'arm', dof: 6,
   motion: 2, latency: 100, predict: true, imu: true, retractInn: true, flinches: false, dSlow: 40, dStop: 8, Fmax: 8, Fd: 1.0};
 const W_BLADE = 46*MM;        // clipper blade width
-const COMB_D = 7*MM;          // half-depth of the guard teeth along the stroke (where hair is lifted and cut)
+const COMB_D = 7*MM;          // depth of the comb teeth ahead of the blade: hair there is lifted and cut at the guard height
 const GUARD_RATE = 25;        // motorised telescoping comb (guard) speed, mm/s
 const GUARD_MAX = 100;        // mm: comb-and-cut head lifts hair up to 100 mm
 const TOOL_L0 = 0.62;         // flange → blade along the tool axis (74 mm); the guard adds its length g beyond the blade
@@ -1460,7 +1460,7 @@ function scanHair(first) {
   // learn the cutting bias: what length did strands we cut actually come out at, vs the guard we used?
   if (!first) { const r = [];
     for (let g = 0; g < G; g++) if (cutG[g] > 0 && obsL[g] < lastBelief[g] - 1) r.push(obsL[g] - cutG[g]);
-    if (r.length > 20) { r.sort((a, b) => a - b); bias = clamp(0.5*bias + 0.5*r[r.length >> 1], -3, 4); } }
+    if (r.length > 20) { r.sort((a, b) => a - b); bias = clamp(0.7*bias + 0.3*r[r.length >> 1], -1.5, 3); } }
   belief.set(obsL); lastBelief.set(obsL); cutG.fill(-1);
   scanned = true;
 }
@@ -1524,7 +1524,9 @@ function smoothErr() {
 function planIteration() {
   const nE = elig.reduce((a, b) => a + b, 0), need = [], eS = smoothErr();
   for (let g = 0; g < G; g++) if (elig[g] && eS[g] > TOL) need.push(g);
-  if (need.length <= Math.max(3, 0.015*nE)) return null;
+  // done when ≤ 3% are still too long, or when the last pass barely helped (the rest is scan noise, not hair)
+  const prevNeed = exe.lastNeed; exe.lastNeed = need.length;
+  if (need.length <= Math.max(3, 0.03*nE) || (prevNeed != null && exe.iter >= 2 && need.length > 0.75*prevNeed)) return null;
   if (exe.iter >= 8) return 'limit';
   // guard command per strand: the model's length, +8 mm on hair still far too long (big removals cut noisily), − learned bias
   const cmd = new Float32Array(G);
@@ -1556,10 +1558,11 @@ function planIteration() {
       let gm = 1;
       for (let k = 0; k < G; k++) { const d = V.sub(roots[k].q, p.p);   // every strand under the blade, reachable or not
         if (d[0]*d[0]+d[1]*d[1]+d[2]*d[2] > 0.16) continue;   // cull beyond 48 mm (footprint diagonal is ≈ 45 mm)
-        // footprint as a disc of radius ½·blade + 4 mm on the scalp: covers tracking, tilt and blade-roll deviations
-        // (the blade cuts hair up to the comb depth behind its line, which the disc also contains)
-        const dn = V.dot(d, p.n), dr2 = d[0]*d[0]+d[1]*d[1]+d[2]*d[2] - dn*dn;
-        if (dr2 <= (W_BLADE/2 + 4*MM)**2 && Math.abs(dn) < 0.06)
+        // the comb's footprint (blade width × teeth ahead of the blade) plus 2–2.5 mm for tracking and roll error.
+        // A strand ends at the lowest guard it sees while in the teeth; taking the max over this window gives exactly
+        // its command whether the style gets longer or shorter along the stroke (only extrema are conservative)
+        const dt = V.dot(d, p.t);
+        if (Math.abs(V.dot(d, x)) <= W_BLADE/2 + 2.5*MM && dt >= -2*MM && dt <= COMB_D + 2*MM && Math.abs(V.dot(d, p.n)) < 0.06)
           gm = Math.max(gm, cmd[k] - (V.dot(d, z) + 0.004)*IN_MM); }
       return {p: p.p, n: p.n, t: p.t, x, z, th: p.th, ph: p.ph, g: clamp(gm, 1, GUARD_MAX)}; });
     let run = []; const flush = () => { if (run.length >= 5) strokes.push(run); run = []; };
@@ -1630,6 +1633,13 @@ function recover() {
   } else if (sg && sg.kind === 'scan') q.push(sg);
   else if (sg && sg.kind !== 'dwell') { const r = sliceSeg(sg, exe.s), a = segAt(r, 0); q.push(transitSeg(up, {p: a.p, x: a.x, z: a.z}), r); }
   exe.queue = [...q, ...exe.queue]; exe.seg = null; exe.o = 0; exe.recT = 1.2; exe.retracts++;
+  nextSeg();
+}
+function abandonStroke() {
+  const here = toLocal(head.R, head.T, RB.f.p);   // leave only the trouble spot for manual finishing
+  for (let k = 0; k < G; k++) if (elig[k] && V.len(V.sub(roots[k].q, here)) < 0.3) elig[k] = 0;
+  const cur = exe.pose, up = {p: V.sub(cur.p, V.mul(cur.z, 0.3)), x: cur.x, z: cur.z};
+  exe.queue = [lineSeg(cur, up, 'retract', 0.6), {kind: 'dwell', t: 1.0, len: 0}]; exe.seg = null; exe.o = 0; exe.recT = 1.2; exe.abandoned = (exe.abandoned || 0) + 1;
   nextSeg();
 }
 function exeStep(h) {
@@ -1764,7 +1774,8 @@ function hcStep(h) {
   if (hurt && mishapT <= 0) {
     M_.mishaps++; mishapT = 1.5; annoy = 1; ouchT = 1.8;
     const away = V.nrm(V.sub(head.T, f.p)); head.anims.push({a: 'flinch', t: 0, d: V.mul(away, 10*MM), r: 0});
-    if (exe.running && !exe.stop && exe.seg && exe.seg.kind !== 'scan' && exe.recT <= 0) recover();
+    if (exe.mishapJi === exe.ji) exe.mishapN++; else { exe.mishapJi = exe.ji; exe.mishapN = 1; }
+    if (exe.running && !exe.stop && exe.seg && exe.seg.kind !== 'scan') { if (exe.mishapN >= 2) abandonStroke(); else if (exe.recT <= 0) recover(); }
   }
   if (exe.running) {
     if (M_.d < HC.dStop) latch(`Protective stop: ${nm} within ${HC.dStop} mm`);
@@ -1813,11 +1824,11 @@ function clipperCut(tcpL, xL, yL, zL, delta, cutting) {
     const r = roots[k].q, dx = r[0]-tcpL[0], dy = r[1]-tcpL[1], dz = r[2]-tcpL[2];
     if (dx*dx+dy*dy+dz*dz > 0.09) continue;
     const ab = dx*xL[0]+dy*xL[1]+dz*xL[2]; if (Math.abs(ab) > W_BLADE/2) continue;
-    const as = dx*yL[0]+dy*yL[1]+dz*yL[2]; if (as > 0.5*MM || as < -COMB_D) continue;   // hair entering the teeth ahead is cut when the blade line reaches it
+    const as = dx*yL[0]+dy*yL[1]+dz*yL[2]; if (as < -0.5*MM || as > COMB_D) continue;   // in the teeth: from the blade line up to the comb depth ahead
     const az = dx*zL[0]+dy*zL[1]+dz*zL[2]; if (az > 0.12 || az < -0.06) continue;
     // what the robot expects: its own kinematics predict this strand's cut length (guard + root depth + compression);
     // the scan later compares against this prediction, so only unexplained error is learned as bias
-    if (cutting && elig[k]) { const pred = (g + az + 0.004 + delta)*IN_MM; cov[k] = 1; belief[k] = Math.min(belief[k], pred + bias); cutG[k] = pred; }
+    if (cutting && elig[k]) { const pred = (g + az + 0.004 + delta)*IN_MM; cov[k] = 1; belief[k] = Math.min(belief[k], pred + bias); cutG[k] = cutG[k] < 0 ? pred : Math.min(cutG[k], pred); }
     if (capId[k] !== exe.strokeId) {   // teeth pushed against the grain lift the hair into the blade; with the grain they slide over it
       capId[k] = exe.strokeId; const c = -(yL[0]*grain[k*3] + yL[1]*grain[k*3+1] + yL[2]*grain[k*3+2]);
       capOk[k] = Math.random() < 0.03 + 0.97*sstep(-0.1, 0.6, c) ? 1 : 0; }
@@ -1841,12 +1852,12 @@ function resetRobot() {
 }
 function resetRun() {
   Object.assign(exe, {running: false, stop: null, done: false, jobs: [], ji: 0, queue: [], seg: null, s: 0, v: 0, pose: homePose(), pd: null,
-    o: 0, si: 0, ssm: 1, t: 0, retracts: 0, recT: 0, iter: 0, scanP: -1, msg: '', eF: null, p1: null, p2: null, alp: null, vf: null, stopPose: null});
+    o: 0, si: 0, ssm: 1, t: 0, retracts: 0, recT: 0, iter: 0, scanP: -1, msg: '', eF: null, p1: null, p2: null, alp: null, vf: null, stopPose: null, lastNeed: null, mishapJi: -1, mishapN: 0, abandoned: 0});
   Object.assign(M_, {F: 0, Fmax: 0, trN: 0, trE2: 0, trN2: 0, trMax: 0, stops: 0, tilt2: 0, cutT: 0, mishaps: 0, shake: 0});
   annoy = 0; plan = null;
 }
 function startRun() {
-  if (exe.done) { exe.done = false; exe.msg = ''; exe.iter = 0; }   // "Cut again": rescan (e.g. after picking a shorter style)
+  if (exe.done) { exe.done = false; exe.msg = ''; exe.iter = 0; exe.lastNeed = null; }   // "Cut again": rescan (e.g. after picking a shorter style)
   if (!exe.seg && !exe.queue.length && exe.ji >= exe.jobs.length) exe.queue = [{kind: 'scan', t: SCAN_T, len: 0}];
   exe.running = true;
 }
