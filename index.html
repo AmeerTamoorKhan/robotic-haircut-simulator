@@ -79,7 +79,7 @@ input:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-of
 #hide{position:absolute;top:12px;right:12px;background:none;border:0;color:var(--dim);font-size:13px;cursor:pointer;height:28px}
 #show{position:fixed;top:12px;right:12px;display:none;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;height:38px;padding:0 14px;font:inherit;cursor:pointer}
 body.min #ui{display:none}body.min #show{display:block}
-@media(max-width:600px){#ui{top:auto;left:8px;right:8px;bottom:8px;width:auto;height:46vh}#stats{bottom:auto;top:62px;left:50%;transform:translateX(-50%);max-width:calc(100vw - 16px);padding:4px 10px;border-radius:8px;background:rgba(22,22,26,.72);border:1px solid var(--line);font-size:11px;white-space:nowrap;color:var(--ink)}}
+@media(max-width:600px){#ui{top:auto;left:8px;right:8px;bottom:8px;width:auto;height:46vh}#stats{bottom:auto;top:66px;left:14px;padding:6px 9px;border-radius:8px;background:rgba(22,22,26,.72);border:1px solid var(--line);font-size:11px;line-height:1.5;white-space:pre;color:var(--ink)}}
 </style>
 </head>
 <body>
@@ -2123,7 +2123,7 @@ function frame(now) {
   if (slowT > 0.75 && dpr > 1.001) { resScale = Math.max(0.35, resScale*0.85); resize(); slowT = 0; }
   else if (fastT > 2 && resScale < 1) { resScale = Math.min(1, resScale/0.9); resize(); fastT = 0; }
   frames++; fpsT += dt; if (fpsT > 0.5) { fps = frames/fpsT; frames = 0; fpsT = 0;
-    stats.textContent = innerWidth <= 600 ? `${fps.toFixed(0)} fps · ${G} guides · ${(nChildren/1000).toFixed(0)}k strands · ${simMs.toFixed(1)} ms · ${dpr.toFixed(2)}×` : `${fps.toFixed(0)} fps · ${G} simulated strands · ${(nChildren/1000).toFixed(0)}k rendered strands · physics ${simMs.toFixed(1)} ms · res ${dpr.toFixed(2)}×`; }
+    stats.textContent = innerWidth <= 600 ? `${fps.toFixed(0)} fps\n${G} guides\n${(nChildren/1000).toFixed(0)}k strands\n${simMs.toFixed(1)} ms physics\nres ${dpr.toFixed(2)}×` : `${fps.toFixed(0)} fps · ${G} simulated strands · ${(nChildren/1000).toFixed(0)}k rendered strands · physics ${simMs.toFixed(1)} ms · res ${dpr.toFixed(2)}×`; }
   requestAnimationFrame(frame);
 }
 
